@@ -14,7 +14,7 @@ Este proyecto es un sistema experto basado en reglas lógicas diseñado para la 
 El sistema evalúa el perfil biométrico, nivel de experiencia, disponibilidad horaria y restricciones de salud o alimentarias del usuario para:
 1. Calcular el gasto metabólico y requerimientos de macronutrientes.
 2. Determinar la capacidad de recuperación física.
-3. Asignar esquemas de entrenamiento biomecánicamente seguros (adaptando ejercicios si existen lesiones).
+3. Asignar esquemas de entrenamiento biomecánicamente seguros y armar la rutina de cada día, reemplazando los ejercicios que una lesión desaconseja.
 4. Proveer justificaciones explicables para cada decisión tomada por el motor (Traza de inferencia).
 
 ## Requisitos y Versión
@@ -42,7 +42,7 @@ El sistema evalúa el perfil biométrico, nivel de experiencia, disponibilidad h
    ```bash
    python -m unittest discover -s tests -v
    ```
-   Las pruebas usan solo la biblioteca estándar (`unittest`). Cubren los bloqueos de seguridad, cada esquema de entrenamiento, las combinaciones de restricciones alimentarias y los cálculos metabólicos. Además recorren todas las combinaciones de la interfaz para comprobar que ningún perfil queda sin rutina o sin pauta nutricional. Tardan alrededor de dos minutos.
+   Las pruebas usan solo la biblioteca estándar (`unittest`). Cubren los bloqueos de seguridad, cada esquema de entrenamiento, la rutina semanal, las combinaciones de restricciones alimentarias y los cálculos metabólicos. Además recorren todas las combinaciones de la interfaz para comprobar que ningún perfil queda sin rutina o sin pauta nutricional, y que ninguna rutina incluye un ejercicio que su lesión excluye. Tardan alrededor de tres minutos.
 
 ## Grilla de Reglas del Motor de Inferencia (Base de Conocimiento)
 El sistema cuenta con más de 20 reglas organizadas en 3 niveles de encadenamiento (Diagnóstico > Estrategia > Prescripción):
@@ -78,6 +78,14 @@ El sistema cuenta con más de 20 reglas organizadas en 3 niveles de encadenamien
 | **R23** | Pauta Nutricional | Mantenimiento | Pauta normocalórica para sostener rendimiento y masa actual. |
 | **R24** | Adaptación Nut. | Vegetarianismo + Superávit o Mantenimiento | Fuentes proteicas vegetales, control de B12 y hierro. |
 | **R25** | Adaptación Nut. | Celiaquía + Déficit o Mantenimiento | Pauta sin TACC con carbohidratos sin gluten. |
+
+## Rutina semanal
+Con el esquema, la prescripción y las restricciones que infiere el motor, `engine/routine.py` arma la rutina de cada día usando el catálogo de `data/exercises_db.py`.
+
+* **Catálogo:** los ejercicios están agrupados por patrón de movimiento (sentadilla, bisagra, empuje y tracción horizontal y vertical, aislamientos, core). Cada uno indica si carga la columna (`axial`), si lleva el brazo por encima de la cabeza (`overhead`) y, en los más técnicos, el nivel mínimo de experiencia.
+* **Días:** cada esquema alterna sus sesiones (Fullbody A/B, Torso/Pierna, Push/Pull/Legs) hasta los días disponibles, con un tope de 3, 4 y 6 días respectivamente. Si sobran días, la app sugiere usarlos para caminar o hacer movilidad.
+* **Reemplazos:** con restricción axial (R05) u overhead (R06), cada ejercicio excluido se cambia por el siguiente permitido del mismo patrón, y la tabla del día dice cuál reemplaza y por qué.
+* **Variedad:** cuando una sesión se repite en la semana usa otras variantes del mismo patrón, y nunca repite un ejercicio dentro del mismo día.
 
 ## Cálculo metabólico
 La tasa metabólica basal se calcula con Mifflin-St Jeor y se multiplica por el factor de actividad. El ajuste calórico depende del objetivo: +300 kcal en hipertrofia, −400 kcal en pérdida de grasa, y normocalórico en fuerza y mantenimiento, igual que la estrategia que infiere R12b. Hay tres resguardos, y la interfaz avisa cuando se aplica alguno:
