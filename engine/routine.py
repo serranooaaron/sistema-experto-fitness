@@ -1,0 +1,106 @@
+# engine/routine.py
+# Arma la rutina semanal concreta a partir de lo que infirió el motor: el esquema base
+# (EsquemaBase), la prescripción de series y repeticiones (PrescripcionEntrenamiento) y
+# las restricciones biomecánicas (PerfilBiomecanico). Los ejercicios salen del catálogo
+# de data/exercises_db.py; cada reemplazo por restricción queda anotado con su motivo.
+
+from collections import Counter
+
+from data.exercises_db import EJERCICIOS, ROTACIONES, SESIONES
+from .facts import EsquemaBase, PerfilBiomecanico, PrescripcionEntrenamiento
+
+MOTIVOS = {
+    'axial': 'restricción lumbar',
+    'overhead': 'restricción de hombro',
+}
+
+REPETICIONES_CORE = '30 a 45 seg o 10 a 12 reps lentas'
+
+NIVELES = ['principiante', 'intermedio', 'avanzado']
+
+
+def _permitido(ejercicio, restricciones):
+    return not any(ejercicio[marca] for marca in restricciones)
+
+
+def _al_alcance(ejercicio, experiencia):
+    return NIVELES.index(ejercicio.get('nivel', 'principiante')) <= NIVELES.index(experiencia)
+
+
+def _elegir(patron, variante, restricciones, usados, experiencia):
+    """Devuelve (ejercicio elegido, ejercicio reemplazado o None, motivo o None)."""
+    opciones = [e for e in EJERCICIOS[patron] if _al_alcance(e, experiencia)]
+    preferido = opciones[variante % len(opciones)]
+    if _permitido(preferido, restricciones) and preferido['nombre'] not in usados:
+        return preferido, None, None
+
+    for paso in range(len(opciones)):
+        candidato = opciones[(variante + paso) % len(opciones)]
+        if _permitido(candidato, restricciones) and candidato['nombre'] not in usados:
+            if _permitido(preferido, restricciones):
+                return candidato, None, None  # solo se evitó repetir dentro de la sesión
+            motivos = [MOTIVOS[m] for m in restricciones if preferido[m]]
+            return candidato, preferido, ' y '.join(motivos)
+
+    raise ValueError(f"El catálogo no tiene un ejercicio permitido para el patrón '{patron}'")
+
+
+def armar_rutina(tipo_esquema, dias_disponibles, prescripcion, restricciones=(), experiencia='avanzado'):
+    """Arma las sesiones de la semana.
+
+    tipo_esquema: 'Fullbody', 'Torso/Pierna' o 'Push/Pull/Legs' (EsquemaBase.tipo).
+    prescripcion: dict con series_por_grupo, repeticiones y descanso.
+    restricciones: marcas a excluir del catálogo ('axial', 'overhead').
+    experiencia: deja afuera los ejercicios que piden más nivel.
+    """
+    rotacion, tope = ROTACIONES[tipo_esquema]
+    dias = min(dias_disponibles, tope)
+    notas = []
+    if dias_disponibles > tope:
+        notas.append(
+            f"Con el esquema {tipo_esquema} se entrenan {tope} días: los otros "
+            f"{dias_disponibles - tope} conviene usarlos para caminar o hacer movilidad."
+        )
+
+    veces_sesion = Counter()
+    sesiones = []
+    for numero in range(dias):
+        nombre = rotacion[numero % len(rotacion)]
+        repeticion = veces_sesion[nombre]  # la 2.ª vez que aparece una sesión usa otras variantes
+        veces_sesion[nombre] += 1
+
+        veces_patron = Counter()
+        usados = set()
+        ejercicios = []
+        for paso in SESIONES[nombre]:
+            patron, desfase = paso if isinstance(paso, tuple) else (paso, 0)
+            variante = repeticion + desfase + veces_patron[patron]
+            veces_patron[patron] += 1
+            elegido, reemplazado, motivo = _elegir(patron, variante, restricciones, usados, experiencia)
+            usados.add(elegido['nombre'])
+            ejercicios.append({
+                'ejercicio': elegido['nombre'],
+                'series': prescripcion['series_por_grupo'],
+                'repeticiones': REPETICIONES_CORE if patron == 'core' else prescripcion['repeticiones'],
+                'descanso': prescripcion['descanso'],
+                'nota': f"Reemplaza a {reemplazado['nombre']} por {motivo}" if reemplazado else '',
+            })
+        sesiones.append({'titulo': f"Día {numero + 1} · {nombre}", 'ejercicios': ejercicios})
+
+    return {'sesiones': sesiones, 'notas': notas}
+
+
+def rutina_desde_hechos(hechos, dias_disponibles, experiencia):
+    """Arma la rutina con los hechos que dejó el motor; None si no hay esquema."""
+    esquema = next((h for h in hechos if isinstance(h, EsquemaBase)), None)
+    prescripcion = next((h for h in hechos if isinstance(h, PrescripcionEntrenamiento) and 'esquema' in h), None)
+    if esquema is None or prescripcion is None:
+        return None
+
+    restricciones = []
+    if any(isinstance(h, PerfilBiomecanico) and h.get('restriccion_axial') for h in hechos):
+        restricciones.append('axial')
+    if any(isinstance(h, PerfilBiomecanico) and h.get('restriccion_overhead') for h in hechos):
+        restricciones.append('overhead')
+
+    return armar_rutina(esquema['tipo'], dias_disponibles, prescripcion, restricciones, experiencia)

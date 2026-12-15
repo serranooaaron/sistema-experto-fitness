@@ -7,6 +7,7 @@ import pandas as pd
 from engine.facts import Usuario, RestriccionSalud, RestriccionNutricional
 from engine.rules import MotorFitnessNutricion
 from engine.calculations import calcular_metabolismo
+from engine.routine import rutina_desde_hechos
 
 st.set_page_config(page_title="Sistema Experto - Entrenamiento & Nutrición", layout="wide")
 
@@ -135,6 +136,31 @@ if st.button("🚀 Generar Plan Personalizado"):
                 st.markdown("**🚫 Adaptaciones Biomecánicas (Exclusiones):**")
                 for r in reemplazos:
                     st.write(f"- ~~{r['ejercicio_excluido']}~~ ➡️ **Reemplazo:** {r['ejercicio_reemplazo']}")
+
+        # Rutina concreta de cada día, armada con el catálogo de ejercicios
+        rutina = rutina_desde_hechos(hechos, dias, experiencia)
+        if rutina:
+            st.markdown("---")
+            st.subheader("📅 Rutina semanal")
+            st.caption("Ejercicios elegidos según el esquema, tu experiencia y tus restricciones. "
+                       "Si una lesión obliga a cambiar un ejercicio, la columna Adaptación dice cuál reemplaza y por qué.")
+            for nota in rutina['notas']:
+                st.info(nota)
+            pestanias = st.tabs([s['titulo'] for s in rutina['sesiones']])
+            for pestania, sesion in zip(pestanias, rutina['sesiones']):
+                with pestania:
+                    # Series y descanso son iguales en todo el día: van una vez arriba y la tabla
+                    # queda con tres columnas, legible también en el celular.
+                    primero = sesion['ejercicios'][0]
+                    st.markdown(f"**{primero['series']} por ejercicio** · descanso de {primero['descanso']}")
+                    columnas = ['ejercicio', 'repeticiones']
+                    if any(e['nota'] for e in sesion['ejercicios']):
+                        columnas.append('nota')
+                    tabla = pd.DataFrame(sesion['ejercicios'])[columnas].rename(columns={
+                        'ejercicio': 'Ejercicio', 'repeticiones': 'Repeticiones', 'nota': 'Adaptación',
+                    })
+                    tabla.index = range(1, len(tabla) + 1)
+                    st.table(tabla)
 
         # 4. Mostrar Traza de Inferencia Explicativa (RF-05 / Criterio 3)
         st.markdown("---")
