@@ -76,15 +76,22 @@ El sistema cuenta con más de 20 reglas organizadas en 3 niveles de encadenamien
 | **R21** | Pauta Nutricional | Déficit + No vegetariano | Pauta estándar para saciedad y retención de masa magra. |
 | **R22** | Pauta Nutricional | Superávit + No celíaco | Pauta estándar para maximizar rendimiento y síntesis muscular. |
 | **R23** | Pauta Nutricional | Mantenimiento | Pauta normocalórica para sostener rendimiento y masa actual. |
-| **R24** | Adaptación Nut. | Vegetarianismo + Superávit o Mantenimiento | Fuentes proteicas vegetales, control de B12 y hierro. |
+| **R24** | Adaptación Nut. | Vegetarianismo (no vegano) + Superávit o Mantenimiento | Fuentes proteicas vegetales, control de B12 y hierro. |
 | **R25** | Adaptación Nut. | Celiaquía + Déficit o Mantenimiento | Pauta sin TACC con carbohidratos sin gluten. |
+| **R26** | Biomecánica | Molestia en rodilla | Restricción de rodilla activada. |
+| **R27** | Biomecánica | Molestia en muñeca | Restricción de muñeca activada. |
+| **R28** | Adaptación | Restricción de rodilla | Excluye sentadillas profundas y zancadas -> Prensa / Sentadilla al cajón / Subida a cajón bajo. |
+| **R29** | Adaptación | Restricción de muñeca | Excluye barra recta y apoyos de manos -> Mancuernas en agarre neutro / Máquinas / Poleas. |
+| **R30** | Diagnóstico Nut. | Veganismo | Se infiere también vegetarianismo, para aplicar sus reglas. |
+| **R31** | Adaptación Nut. | Intolerancia a la lactosa (no vegano) | Lácteos deslactosados o bebidas vegetales fortificadas. |
+| **R32** | Adaptación Nut. | Veganismo | Proteína solo vegetal y suplementación de B12. |
 
 ## Rutina semanal
 Con el esquema, la prescripción y las restricciones que infiere el motor, `engine/routine.py` arma la rutina de cada día usando el catálogo de `data/exercises_db.py`.
 
-* **Catálogo:** los ejercicios están agrupados por patrón de movimiento (sentadilla, bisagra, empuje y tracción horizontal y vertical, aislamientos, core). Cada uno indica si carga la columna (`axial`), si lleva el brazo por encima de la cabeza (`overhead`) y, en los más técnicos, el nivel mínimo de experiencia.
+* **Catálogo:** los ejercicios están agrupados por patrón de movimiento (sentadilla, bisagra, empuje y tracción horizontal y vertical, aislamientos, core). Cada uno lleva marcas biomecánicas: si carga la columna (`axial`), si lleva el brazo por encima de la cabeza (`overhead`), si flexiona la rodilla en profundidad con carga (`rodilla`) o si carga la muñeca en extensión (`muneca`). Los más técnicos indican además el nivel mínimo de experiencia.
 * **Días:** cada esquema alterna sus sesiones (Fullbody A/B, Torso/Pierna, Push/Pull/Legs) hasta los días disponibles, con un tope de 3, 4 y 6 días respectivamente. Si sobran días, la app sugiere usarlos para caminar o hacer movilidad.
-* **Reemplazos:** con restricción axial (R05) u overhead (R06), cada ejercicio excluido se cambia por el siguiente permitido del mismo patrón, y la tabla del día dice cuál reemplaza y por qué.
+* **Reemplazos:** con restricción lumbar (R05), de hombro (R06), de rodilla (R26) o de muñeca (R27), cada ejercicio excluido se cambia por el siguiente permitido del mismo patrón, y la tabla del día dice cuál reemplaza y por qué.
 * **Variedad:** cuando una sesión se repite en la semana usa otras variantes del mismo patrón, y nunca repite un ejercicio dentro del mismo día.
 
 ## Cálculo metabólico

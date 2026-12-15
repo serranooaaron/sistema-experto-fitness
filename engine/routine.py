@@ -12,6 +12,16 @@ from .facts import EsquemaBase, PerfilBiomecanico, PrescripcionEntrenamiento
 MOTIVOS = {
     'axial': 'restricción lumbar',
     'overhead': 'restricción de hombro',
+    'rodilla': 'restricción de rodilla',
+    'muneca': 'restricción de muñeca',
+}
+
+# Atributo de PerfilBiomecanico que activa cada marca del catálogo
+PERFIL_A_MARCA = {
+    'restriccion_axial': 'axial',
+    'restriccion_overhead': 'overhead',
+    'restriccion_rodilla': 'rodilla',
+    'restriccion_muneca': 'muneca',
 }
 
 REPETICIONES_CORE = '30 a 45 seg o 10 a 12 reps lentas'
@@ -19,8 +29,12 @@ REPETICIONES_CORE = '30 a 45 seg o 10 a 12 reps lentas'
 NIVELES = ['principiante', 'intermedio', 'avanzado']
 
 
+def _marcado(ejercicio, marca):
+    return marca in ejercicio.get('marcas', ())
+
+
 def _permitido(ejercicio, restricciones):
-    return not any(ejercicio[marca] for marca in restricciones)
+    return not any(_marcado(ejercicio, marca) for marca in restricciones)
 
 
 def _al_alcance(ejercicio, experiencia):
@@ -39,7 +53,7 @@ def _elegir(patron, variante, restricciones, usados, experiencia):
         if _permitido(candidato, restricciones) and candidato['nombre'] not in usados:
             if _permitido(preferido, restricciones):
                 return candidato, None, None  # solo se evitó repetir dentro de la sesión
-            motivos = [MOTIVOS[m] for m in restricciones if preferido[m]]
+            motivos = [MOTIVOS[m] for m in restricciones if _marcado(preferido, m)]
             return candidato, preferido, ' y '.join(motivos)
 
     raise ValueError(f"El catálogo no tiene un ejercicio permitido para el patrón '{patron}'")
@@ -50,7 +64,7 @@ def armar_rutina(tipo_esquema, dias_disponibles, prescripcion, restricciones=(),
 
     tipo_esquema: 'Fullbody', 'Torso/Pierna' o 'Push/Pull/Legs' (EsquemaBase.tipo).
     prescripcion: dict con series_por_grupo, repeticiones y descanso.
-    restricciones: marcas a excluir del catálogo ('axial', 'overhead').
+    restricciones: marcas a excluir del catálogo (ver MARCAS en data/exercises_db.py).
     experiencia: deja afuera los ejercicios que piden más nivel.
     """
     rotacion, tope = ROTACIONES[tipo_esquema]
@@ -97,10 +111,8 @@ def rutina_desde_hechos(hechos, dias_disponibles, experiencia):
     if esquema is None or prescripcion is None:
         return None
 
-    restricciones = []
-    if any(isinstance(h, PerfilBiomecanico) and h.get('restriccion_axial') for h in hechos):
-        restricciones.append('axial')
-    if any(isinstance(h, PerfilBiomecanico) and h.get('restriccion_overhead') for h in hechos):
-        restricciones.append('overhead')
+    perfiles = [h for h in hechos if isinstance(h, PerfilBiomecanico)]
+    restricciones = [marca for atributo, marca in PERFIL_A_MARCA.items()
+                     if any(p.get(atributo) for p in perfiles)]
 
     return armar_rutina(esquema['tipo'], dias_disponibles, prescripcion, restricciones, experiencia)

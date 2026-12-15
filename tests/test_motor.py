@@ -127,30 +127,97 @@ class TestNutricion(unittest.TestCase):
                 self.assertNotIn('(avena, arroz, pasta)', texto)
 
 
-class TestBarridoCompleto(unittest.TestCase):
-    """Recorre todas las combinaciones de la interfaz: ningún perfil queda sin plan."""
+class TestRestriccionesDeSalud(unittest.TestCase):
 
-    def test_todo_perfil_no_bloqueado_recibe_rutina_y_pauta(self):
-        combinaciones = itertools.product(
-            [18, 39, 40, 61],
-            ['sedentario', 'ligero', 'moderado', 'fuerte'],
-            ['principiante', 'intermedio', 'avanzado'],
-            ['hipertrofia', 'perdidagrasa', 'fuerza', 'mantenimiento'],
-            [3, 4],
-            [(), ('dolor_lumbar',), ('lesion_lumbar_grave',), ('molestia_hombro',)],
-            [(), ('celiaquia',), ('vegetarianismo',), ('celiaquia', 'vegetarianismo')],
-        )
+    def test_molestia_de_rodilla_activa_su_perfil_y_su_exclusion(self):
+        hechos = inferir(salud=['molestia_rodilla'], experiencia='intermedio')
+        self.assertTrue({'R26', 'R28'} <= reglas(hechos))
+        self.assertFalse(bloqueado(hechos))
+
+    def test_molestia_de_muneca_activa_su_perfil_y_su_exclusion(self):
+        hechos = inferir(salud=['molestia_muneca'], experiencia='intermedio')
+        self.assertTrue({'R27', 'R29'} <= reglas(hechos))
+
+    def test_todas_las_molestias_juntas_suman_cada_exclusion(self):
+        hechos = inferir(salud=['dolor_lumbar', 'molestia_hombro', 'molestia_rodilla', 'molestia_muneca'],
+                         experiencia='avanzado')
+        self.assertTrue({'R17', 'R18', 'R28', 'R29'} <= reglas(hechos))
+        self.assertEqual(len(esquemas(hechos)), 1)
+
+
+class TestRestriccionesAlimentarias(unittest.TestCase):
+
+    def test_vegano_se_trata_tambien_como_vegetariano(self):
+        hechos = inferir(nutricion=['veganismo'], objetivo='perdidagrasa')
+        self.assertTrue({'R30', 'R19', 'R32'} <= reglas(hechos))
+        self.assertNotIn('R21', reglas(hechos))  # la pauta estándar de déficit lleva carne
+
+    def test_vegano_nunca_recibe_huevos_ni_lacteos(self):
+        for objetivo in ['hipertrofia', 'perdidagrasa', 'fuerza', 'mantenimiento']:
+            with self.subTest(objetivo=objetivo):
+                hechos = inferir(nutricion=['veganismo'], objetivo=objetivo)
+                texto = ' '.join(pautas(hechos)).lower()
+                for palabra in ['huevo', 'lácteo', 'pollo', 'pescado', 'suero']:
+                    self.assertNotIn(palabra, texto)
+                self.assertIn('b12', texto)
+
+    def test_intolerancia_a_la_lactosa_recibe_su_adaptacion(self):
+        hechos = inferir(nutricion=['lactosa'])
+        self.assertIn('R31', reglas(hechos))
+
+    def test_vegano_con_lactosa_no_recibe_la_adaptacion_de_lacteos(self):
+        hechos = inferir(nutricion=['veganismo', 'lactosa'])
+        self.assertNotIn('R31', reglas(hechos))
+
+    def test_celiaco_vegano_no_recibe_seitan(self):
+        hechos = inferir(nutricion=['celiaquia', 'veganismo'], objetivo='mantenimiento')
+        self.assertNotIn('seitan', ' '.join(pautas(hechos)).lower().replace('á', 'a'))
+
+
+TODAS_LAS_ALIMENTARIAS = ['celiaquia', 'vegetarianismo', 'veganismo', 'lactosa']
+SALUD_SIN_BLOQUEO = ['dolor_lumbar', 'molestia_hombro', 'molestia_rodilla', 'molestia_muneca']
+
+
+def subconjuntos(opciones, hasta):
+    return [c for n in range(hasta + 1) for c in itertools.combinations(opciones, n)]
+
+
+class TestBarridoCompleto(unittest.TestCase):
+    """Recorre las combinaciones de la interfaz: ningún perfil queda sin plan.
+
+    El entrenamiento y la nutrición se infieren por ramas independientes del motor,
+    así que se recorren por separado para que la prueba no tarde varios minutos.
+    """
+
+    def _revisar(self, combinaciones):
         fallas = []
-        for edad, act, exp, obj, dias, salud, nut in combinaciones:
-            hechos = inferir(salud, nut, edad=edad, actividad=act, experiencia=exp,
-                             objetivo=obj, dias_disponibles=dias)
+        for salud, nut, cambios in combinaciones:
+            hechos = inferir(salud, nut, **cambios)
             if bloqueado(hechos):
                 if esquemas(hechos) or pautas(hechos):
-                    fallas.append(('bloqueado con plan', edad, act, exp, obj, dias, salud, nut))
+                    fallas.append(('bloqueado con plan', salud, nut, cambios))
                 continue
             if len(esquemas(hechos)) != 1 or not pautas(hechos):
-                fallas.append(('plan incompleto', edad, act, exp, obj, dias, salud, nut))
+                fallas.append(('plan incompleto', salud, nut, cambios))
         self.assertEqual(fallas[:5], [], f'{len(fallas)} perfiles con problemas')
+
+    def test_entrenamiento_para_todo_perfil_y_restriccion_de_salud(self):
+        salud = subconjuntos(SALUD_SIN_BLOQUEO, 2) + [('lesion_lumbar_grave',)]
+        self._revisar(
+            (s, (), dict(edad=edad, actividad=act, experiencia=exp, objetivo=obj, dias_disponibles=dias))
+            for edad, act, exp, obj, dias, s in itertools.product(
+                [18, 39, 40, 61], ['sedentario', 'ligero', 'moderado', 'fuerte'],
+                ['principiante', 'intermedio', 'avanzado'],
+                ['hipertrofia', 'perdidagrasa', 'fuerza', 'mantenimiento'], [3, 4], salud)
+        )
+
+    def test_nutricion_para_todo_objetivo_y_combinacion_alimentaria(self):
+        self._revisar(
+            ((), nut, dict(objetivo=obj, experiencia=exp))
+            for obj, exp, nut in itertools.product(
+                ['hipertrofia', 'perdidagrasa', 'fuerza', 'mantenimiento'], ['principiante', 'avanzado'],
+                subconjuntos(TODAS_LAS_ALIMENTARIAS, 4))
+        )
 
 
 class TestCalculos(unittest.TestCase):

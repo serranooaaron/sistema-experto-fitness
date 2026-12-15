@@ -4,85 +4,93 @@
 # En cada patrón los ejercicios van en orden de preferencia: la rutina toma el primero
 # permitido y, en los días que repiten patrón, el siguiente para dar variedad.
 #
-# Marcas biomecánicas (las usan las restricciones que infiere el motor):
+# Cada ejercicio puede llevar marcas biomecánicas; una restricción que infiere el motor
+# excluye todos los ejercicios con su marca:
 #   axial:    carga compresiva sobre la columna (barra sobre la espalda o tirones desde el
-#             piso con la espalda inclinada). Se excluye con restricción axial (R05 → R17).
+#             piso con la espalda inclinada). Restricción lumbar: R05 → R17.
 #   overhead: empuje o tracción con el brazo por encima o detrás de la cabeza y el hombro
-#             en rotación externa forzada. Se excluye con restricción overhead (R06 → R18).
+#             en rotación externa forzada. Restricción de hombro: R06 → R18.
 #             El press con mancuernas en agarre neutro no lleva la marca: es el reemplazo
 #             que indica R18, porque el agarre neutro reduce la rotación del hombro.
-#   nivel:    experiencia mínima para los ejercicios más técnicos (si falta, cualquiera).
+#   rodilla:  flexión profunda de rodilla con carga o zancadas. Restricción de rodilla:
+#             R26 → R28. Quedan la prensa y la sentadilla al cajón, con el rango controlado.
+#   muneca:   barra recta o apoyo de manos que llevan la muñeca a extensión bajo carga.
+#             Restricción de muñeca: R27 → R29. Quedan mancuernas en agarre neutro y máquinas.
+# nivel: experiencia mínima para los ejercicios más técnicos (si falta, cualquiera).
+
+MARCAS = ('axial', 'overhead', 'rodilla', 'muneca')
 
 EJERCICIOS = {
     'sentadilla': [
-        {'nombre': 'Sentadilla libre con barra', 'axial': True, 'overhead': False},
-        {'nombre': 'Prensa 45°', 'axial': False, 'overhead': False},
-        {'nombre': 'Sentadilla goblet con mancuerna', 'axial': False, 'overhead': False},
-        {'nombre': 'Sentadilla hack en máquina', 'axial': False, 'overhead': False},
+        {'nombre': 'Sentadilla libre con barra', 'marcas': ('axial', 'rodilla')},
+        {'nombre': 'Prensa 45°'},
+        {'nombre': 'Sentadilla goblet con mancuerna', 'marcas': ('rodilla',)},
+        {'nombre': 'Sentadilla hack en máquina', 'marcas': ('rodilla',)},
+        {'nombre': 'Sentadilla al cajón con mancuerna'},
     ],
     'bisagra': [
-        {'nombre': 'Peso muerto convencional', 'axial': True, 'overhead': False, 'nivel': 'intermedio'},
-        {'nombre': 'Peso muerto rumano con barra', 'axial': True, 'overhead': False},
-        {'nombre': 'Hip thrust', 'axial': False, 'overhead': False},
-        {'nombre': 'Puente de glúteos con mancuerna', 'axial': False, 'overhead': False},
+        {'nombre': 'Peso muerto convencional', 'marcas': ('axial',), 'nivel': 'intermedio'},
+        {'nombre': 'Peso muerto rumano con barra', 'marcas': ('axial',)},
+        {'nombre': 'Hip thrust'},
+        {'nombre': 'Puente de glúteos con mancuerna'},
     ],
     'unilateral': [
-        {'nombre': 'Sentadilla búlgara con mancuernas', 'axial': False, 'overhead': False},
-        {'nombre': 'Estocadas caminando con mancuernas', 'axial': False, 'overhead': False},
-        {'nombre': 'Subida al cajón con mancuernas', 'axial': False, 'overhead': False},
+        {'nombre': 'Sentadilla búlgara con mancuernas', 'marcas': ('rodilla',)},
+        {'nombre': 'Estocadas caminando con mancuernas', 'marcas': ('rodilla',)},
+        {'nombre': 'Subida a cajón bajo con mancuernas'},
     ],
     'isquios': [
-        {'nombre': 'Curl femoral acostado', 'axial': False, 'overhead': False},
-        {'nombre': 'Curl femoral sentado', 'axial': False, 'overhead': False},
+        {'nombre': 'Curl femoral acostado'},
+        {'nombre': 'Curl femoral sentado'},
     ],
     'gemelos': [
-        {'nombre': 'Elevación de talones en máquina', 'axial': False, 'overhead': False},
-        {'nombre': 'Elevación de talones sentado', 'axial': False, 'overhead': False},
+        {'nombre': 'Elevación de talones en máquina'},
+        {'nombre': 'Elevación de talones sentado'},
     ],
     'empuje_horizontal': [
-        {'nombre': 'Press de banca con barra', 'axial': False, 'overhead': False},
-        {'nombre': 'Press inclinado con mancuernas', 'axial': False, 'overhead': False},
-        {'nombre': 'Press de pecho en máquina', 'axial': False, 'overhead': False},
-        {'nombre': 'Flexiones de brazos', 'axial': False, 'overhead': False},
+        {'nombre': 'Press de banca con barra', 'marcas': ('muneca',)},
+        {'nombre': 'Press inclinado con mancuernas'},
+        {'nombre': 'Press de pecho en máquina'},
+        {'nombre': 'Flexiones de brazos', 'marcas': ('muneca',)},
     ],
     'empuje_vertical': [
-        {'nombre': 'Press militar con barra', 'axial': True, 'overhead': True, 'nivel': 'intermedio'},
-        {'nombre': 'Press de hombro con mancuernas sentado', 'axial': False, 'overhead': True},
-        {'nombre': 'Press de hombro neutro con mancuernas', 'axial': False, 'overhead': False},
+        {'nombre': 'Press militar con barra', 'marcas': ('axial', 'overhead', 'muneca'), 'nivel': 'intermedio'},
+        {'nombre': 'Press de hombro con mancuernas sentado', 'marcas': ('overhead',)},
+        {'nombre': 'Press de hombro neutro con mancuernas'},
     ],
     'traccion_vertical': [
-        {'nombre': 'Dominadas', 'axial': False, 'overhead': True, 'nivel': 'intermedio'},
-        {'nombre': 'Jalón al pecho', 'axial': False, 'overhead': False},
-        {'nombre': 'Jalón con agarre neutro', 'axial': False, 'overhead': False},
+        {'nombre': 'Dominadas', 'marcas': ('overhead',), 'nivel': 'intermedio'},
+        {'nombre': 'Jalón al pecho'},
+        {'nombre': 'Jalón con agarre neutro'},
     ],
     'traccion_horizontal': [
-        {'nombre': 'Remo con barra inclinado', 'axial': True, 'overhead': False, 'nivel': 'intermedio'},
-        {'nombre': 'Remo con pecho apoyado', 'axial': False, 'overhead': False},
-        {'nombre': 'Remo sentado en polea', 'axial': False, 'overhead': False},
-        {'nombre': 'Remo con mancuerna a una mano', 'axial': False, 'overhead': False},
+        {'nombre': 'Remo con barra inclinado', 'marcas': ('axial',), 'nivel': 'intermedio'},
+        {'nombre': 'Remo con pecho apoyado'},
+        {'nombre': 'Remo sentado en polea'},
+        {'nombre': 'Remo con mancuerna a una mano'},
     ],
     'hombro_aislado': [
-        {'nombre': 'Elevaciones laterales con mancuernas', 'axial': False, 'overhead': False},
-        {'nombre': 'Elevaciones laterales en polea', 'axial': False, 'overhead': False},
+        {'nombre': 'Elevaciones laterales con mancuernas'},
+        {'nombre': 'Elevaciones laterales en polea'},
     ],
     'deltoides_posterior': [
-        {'nombre': 'Face pull en polea', 'axial': False, 'overhead': False},
-        {'nombre': 'Pájaros con mancuernas', 'axial': False, 'overhead': False},
+        {'nombre': 'Face pull en polea'},
+        {'nombre': 'Pájaros con mancuernas'},
     ],
     'biceps': [
-        {'nombre': 'Curl de bíceps con barra', 'axial': False, 'overhead': False},
-        {'nombre': 'Curl martillo con mancuernas', 'axial': False, 'overhead': False},
-        {'nombre': 'Curl en banco inclinado', 'axial': False, 'overhead': False},
+        {'nombre': 'Curl de bíceps con barra', 'marcas': ('muneca',)},
+        {'nombre': 'Curl martillo con mancuernas'},
+        {'nombre': 'Curl en banco inclinado'},
     ],
     'triceps': [
-        {'nombre': 'Extensión de tríceps en polea', 'axial': False, 'overhead': False},
-        {'nombre': 'Fondos en banco', 'axial': False, 'overhead': False},
-        {'nombre': 'Press francés con barra Z', 'axial': False, 'overhead': False, 'nivel': 'intermedio'},
+        {'nombre': 'Extensión de tríceps en polea'},
+        {'nombre': 'Fondos en banco', 'marcas': ('muneca',)},
+        {'nombre': 'Press francés con barra Z', 'marcas': ('muneca',), 'nivel': 'intermedio'},
     ],
     'core': [
-        {'nombre': 'Plancha frontal', 'axial': False, 'overhead': False},
-        {'nombre': 'Dead bug', 'axial': False, 'overhead': False},
-        {'nombre': 'Pallof press en polea', 'axial': False, 'overhead': False},
+        {'nombre': 'Plancha frontal'},
+        {'nombre': 'Dead bug'},
+        {'nombre': 'Pallof press en polea'},
     ],
 }
 

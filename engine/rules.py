@@ -66,6 +66,21 @@ class MotorFitnessNutricion(KnowledgeEngine):
         self.declare(PerfilBiomecanico(restriccion_overhead=True))
         self.declare(Justificacion(regla="R06", motivo="Se establece perfil de restricción de empujes verticales (overhead)."))
 
+    @Rule(RestriccionSalud(tipo='molestia_rodilla'), salience=90)
+    def r26_diag_biomec_rodilla(self):
+        self.declare(PerfilBiomecanico(restriccion_rodilla=True))
+        self.declare(Justificacion(regla="R26", motivo="Se establece perfil de restricción de rodilla: sin flexión profunda con carga ni zancadas."))
+
+    @Rule(RestriccionSalud(tipo='molestia_muneca'), salience=90)
+    def r27_diag_biomec_muneca(self):
+        self.declare(PerfilBiomecanico(restriccion_muneca=True))
+        self.declare(Justificacion(regla="R27", motivo="Se establece perfil de restricción de muñeca: sin extensión de muñeca bajo carga."))
+
+    @Rule(RestriccionNutricional(tipo='veganismo'), salience=90)
+    def r30_diag_vegano_es_vegetariano(self):
+        self.declare(RestriccionNutricional(tipo='vegetarianismo'))
+        self.declare(Justificacion(regla="R30", motivo="El veganismo incluye las restricciones del vegetarianismo: se aplican también sus reglas."))
+
     # =========================================================================
     # NIVEL 2: DEFINICIÓN DE ESTRATEGIA (Saliencia 70)
     # =========================================================================
@@ -147,6 +162,16 @@ class MotorFitnessNutricion(KnowledgeEngine):
         self.declare(PrescripcionEntrenamiento(ejercicio_excluido="Press Militar con Barra / Jalón Trasnuca", ejercicio_reemplazo="Press de Hombro Neutro con Mancuernas / Elevaciones Laterales"))
         self.declare(Justificacion(regla="R18", motivo="Eliminación de empujes sobre la cabeza por restricción biomecánica de hombro."))
 
+    @Rule(PerfilBiomecanico(restriccion_rodilla=True), NOT(AlertaSeguridad()), salience=50)
+    def r28_pres_excl_rodilla(self):
+        self.declare(PrescripcionEntrenamiento(ejercicio_excluido="Sentadilla Libre / Goblet / Hack / Búlgara / Estocadas", ejercicio_reemplazo="Prensa 45° / Sentadilla al Cajón / Subida a Cajón Bajo, con rango controlado"))
+        self.declare(Justificacion(regla="R28", motivo="Sustitución de flexiones profundas de rodilla con carga por variantes de rango controlado."))
+
+    @Rule(PerfilBiomecanico(restriccion_muneca=True), NOT(AlertaSeguridad()), salience=50)
+    def r29_pres_excl_muneca(self):
+        self.declare(PrescripcionEntrenamiento(ejercicio_excluido="Press de Banca / Press Militar / Curl con Barra Recta / Flexiones / Fondos", ejercicio_reemplazo="Mancuernas en Agarre Neutro / Máquinas / Poleas"))
+        self.declare(Justificacion(regla="R29", motivo="Eliminación de agarres que cargan la muñeca en extensión."))
+
     # =========================================================================
     # NIVEL 3: PRESCRIPCIÓN FINAL NUTRICIONAL (Saliencia 50)
     # =========================================================================
@@ -180,7 +205,7 @@ class MotorFitnessNutricion(KnowledgeEngine):
     # Se suman a la pauta de la estrategia cuando no hay una regla específica
     # para esa combinación (R19 cubre déficit + vegetarianismo; R20, superávit + celiaquía).
     # =========================================================================
-    @Rule(RestriccionNutricional(tipo='vegetarianismo'), EstrategiaNutricional(enfoque=MATCH.enf), TEST(lambda enf: enf != 'deficit_hipocalorico'), NOT(AlertaSeguridad()), salience=40)
+    @Rule(RestriccionNutricional(tipo='vegetarianismo'), NOT(RestriccionNutricional(tipo='veganismo')), EstrategiaNutricional(enfoque=MATCH.enf), TEST(lambda enf: enf != 'deficit_hipocalorico'), NOT(AlertaSeguridad()), salience=40)
     def r24_pres_nut_vegetariano(self, enf):
         self.declare(PrescripcionNutricional(pauta="Adaptación vegetariana: cubrir la proteína con legumbres, tofu, tempeh, huevos y lácteos, combinando legumbres con cereales; controlar vitamina B12 y hierro."))
         self.declare(Justificacion(regla="R24", motivo="Fuentes proteicas vegetales para sostener la estrategia calórica sin carne."))
@@ -189,3 +214,14 @@ class MotorFitnessNutricion(KnowledgeEngine):
     def r25_pres_nut_celiaquia(self, enf):
         self.declare(PrescripcionNutricional(pauta="Adaptación sin TACC: elegir productos certificados y evitar trigo, avena no certificada, cebada y centeno; usar arroz, papa, batata, quinoa y maíz como fuente de carbohidratos."))
         self.declare(Justificacion(regla="R25", motivo="Exclusión del gluten para que la pauta sea segura en celiaquía."))
+
+    @Rule(RestriccionNutricional(tipo='lactosa'), NOT(RestriccionNutricional(tipo='veganismo')), EstrategiaNutricional(), NOT(AlertaSeguridad()), salience=40)
+    def r31_pres_nut_lactosa(self):
+        self.declare(PrescripcionNutricional(pauta="Adaptación sin lactosa: usar leche y yogur deslactosados o bebidas vegetales fortificadas con calcio; los quesos duros estacionados se toleran mejor; si se usa proteína en polvo, que sea aislada de suero o vegetal."))
+        self.declare(Justificacion(regla="R31", motivo="Reemplazo de los lácteos con lactosa sin perder el aporte de proteína y calcio."))
+
+    @Rule(RestriccionNutricional(tipo='veganismo'), EstrategiaNutricional(), NOT(AlertaSeguridad()), salience=40)
+    def r32_pres_nut_vegano(self):
+        self.declare(PrescripcionNutricional(pauta="Adaptación vegana: cubrir la proteína con legumbres, tofu, tempeh y proteína vegetal en polvo, combinando legumbres con cereales; suplementar vitamina B12 y cuidar calcio, hierro y omega-3 (semillas de lino o chía, nueces)."))
+        self.declare(Justificacion(regla="R32", motivo="Fuentes proteicas exclusivamente vegetales y suplementación de B12, que no aportan los alimentos de origen vegetal."))
+
