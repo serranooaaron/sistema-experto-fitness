@@ -14,3 +14,6 @@ __pycache__/
 
 # Archivos descargados o PDF generados localmente (opcional)
 *.pdf
+# Variables de entorno locales
+.env
+.env.*

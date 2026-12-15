@@ -2,14 +2,6 @@
 
 # app.py
 
-import collections
-import collections.abc
-
-# Parche de compatibilidad para la librería Experta en Python 3.10+
-for nombre in ["Mapping", "MutableMapping", "Iterable", "Sequence"]:
-    if not hasattr(collections, nombre):
-        setattr(collections, nombre, getattr(collections.abc, nombre))
-
 import streamlit as st
 import pandas as pd
 from engine.facts import Usuario, RestriccionSalud, RestriccionNutricional
@@ -95,7 +87,21 @@ if st.button("🚀 Generar Plan Personalizado"):
         st.warning(alertas[0]['mensaje'])
         st.info("Por favor, consulte con un profesional médico o kinesiólogo antes de iniciar una rutina.")
     else:
-        st.success("✅ Plan Generado con Éxito")
+        esquemas = [h for h in hechos if 'esquema' in h]
+        pautas_nut = [h['pauta'] for h in hechos if 'pauta' in h]
+        faltantes = []
+        if not esquemas:
+            faltantes.append("plan de entrenamiento")
+        if not pautas_nut:
+            faltantes.append("pauta nutricional")
+
+        if faltantes:
+            st.warning(
+                f"⚠️ **Plan incompleto:** el motor no tiene reglas para generar {' ni '.join(faltantes)} "
+                "con este perfil. Revisá los datos ingresados o consultá a un profesional."
+            )
+        else:
+            st.success("✅ Plan Generado con Éxito")
         
         col1, col2 = st.columns(2)
         
@@ -108,7 +114,9 @@ if st.button("🚀 Generar Plan Personalizado"):
             c2.metric("Carbohidratos", f"{metabolismo['carbos_g']} g")
             c3.metric("Grasas", f"{metabolismo['grasas_g']} g")
             
-            pautas_nut = [h['pauta'] for h in hechos if 'pauta' in h]
+            for nota in metabolismo['notas']:
+                st.caption(f"ℹ️ {nota}")
+
             if pautas_nut:
                 st.markdown("**Indicaciones Nutricionales Especiales:**")
                 for p in pautas_nut:
@@ -116,7 +124,6 @@ if st.button("🚀 Generar Plan Personalizado"):
 
         with col2:
             st.subheader("🏋️‍♂️ Plan de Entrenamiento")
-            esquemas = [h for h in hechos if 'esquema' in h]
             if esquemas:
                 e = esquemas[0]
                 st.write(f"**Esquema:** {e['esquema']}")
