@@ -85,7 +85,12 @@ class TestArmado(unittest.TestCase):
     def test_con_las_dos_restricciones_el_motivo_las_nombra_a_ambas(self):
         rutina = armar_rutina('Push/Pull/Legs', 3, PRESCRIPCION, ['axial', 'overhead'], 'avanzado')
         notas = [e['nota'] for e in rutina['sesiones'][0]['ejercicios'] if e['nota']]
-        self.assertIn('Reemplaza a Press militar con barra por restricción lumbar y restricción de hombro', notas)
+        self.assertIn('Reemplaza a Press militar con barra por restricción lumbar y de hombro', notas)
+
+    def test_con_tres_restricciones_el_motivo_se_lee_como_una_lista(self):
+        rutina = armar_rutina('Push/Pull/Legs', 3, PRESCRIPCION, ['axial', 'overhead', 'muneca'], 'avanzado')
+        notas = [e['nota'] for e in rutina['sesiones'][0]['ejercicios'] if e['nota']]
+        self.assertIn('Reemplaza a Press militar con barra por restricción lumbar, de hombro y de muñeca', notas)
 
     def test_restriccion_de_rodilla_y_muneca(self):
         rutina = armar_rutina('Torso/Pierna', 4, PRESCRIPCION, ['rodilla', 'muneca'], 'avanzado')

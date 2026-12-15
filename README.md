@@ -16,6 +16,7 @@ El sistema evalúa el perfil biométrico, nivel de experiencia, disponibilidad h
 2. Determinar la capacidad de recuperación física.
 3. Asignar esquemas de entrenamiento biomecánicamente seguros y armar la rutina de cada día, reemplazando los ejercicios que una lesión desaconseja.
 4. Proveer justificaciones explicables para cada decisión tomada por el motor (Traza de inferencia).
+5. Exportar el plan completo a PDF.
 
 ## Requisitos y Versión
 * **Python:** Versión 3.10 o superior (Requerido para la correcta ejecución del parche de compatibilidad de la librería Experta).
@@ -42,7 +43,7 @@ El sistema evalúa el perfil biométrico, nivel de experiencia, disponibilidad h
    ```bash
    python -m unittest discover -s tests -v
    ```
-   Las pruebas usan solo la biblioteca estándar (`unittest`). Cubren los bloqueos de seguridad, cada esquema de entrenamiento, la rutina semanal, las combinaciones de restricciones alimentarias y los cálculos metabólicos. Además recorren todas las combinaciones de la interfaz para comprobar que ningún perfil queda sin rutina o sin pauta nutricional, y que ninguna rutina incluye un ejercicio que su lesión excluye. Tardan alrededor de tres minutos.
+   Las pruebas usan solo la biblioteca estándar (`unittest`). Cubren los bloqueos de seguridad, cada esquema de entrenamiento, la rutina semanal, el PDF, las combinaciones de restricciones alimentarias y los cálculos metabólicos. Además recorren todas las combinaciones de la interfaz para comprobar que ningún perfil queda sin rutina o sin pauta nutricional, y que ninguna rutina incluye un ejercicio que su lesión excluye. Tardan alrededor de tres minutos.
 
 ## Grilla de Reglas del Motor de Inferencia (Base de Conocimiento)
 El sistema cuenta con más de 20 reglas organizadas en 3 niveles de encadenamiento (Diagnóstico > Estrategia > Prescripción):
@@ -93,6 +94,9 @@ Con el esquema, la prescripción y las restricciones que infiere el motor, `engi
 * **Días:** cada esquema alterna sus sesiones (Fullbody A/B, Torso/Pierna, Push/Pull/Legs) hasta los días disponibles, con un tope de 3, 4 y 6 días respectivamente. Si sobran días, la app sugiere usarlos para caminar o hacer movilidad.
 * **Reemplazos:** con restricción lumbar (R05), de hombro (R06), de rodilla (R26) o de muñeca (R27), cada ejercicio excluido se cambia por el siguiente permitido del mismo patrón, y la tabla del día dice cuál reemplaza y por qué.
 * **Variedad:** cuando una sesión se repite en la semana usa otras variantes del mismo patrón, y nunca repite un ejercicio dentro del mismo día.
+
+## Plan en PDF
+Cuando el plan se genera, el botón **Descargar plan en PDF** baja un documento A4 con el perfil cargado, la pauta nutricional con calorías y macronutrientes, el esquema y la rutina de cada día con sus reemplazos, y la traza de reglas que se dispararon. Lo arma `utils/pdf_generator.py` con reportlab, a partir de los mismos datos que muestra la app. El mismo plan genera siempre el mismo archivo, y los números van con formato argentino (2.271 kcal, 70,5 kg). Si el motor bloquea el plan por seguridad, no se ofrece la descarga.
 
 ## Cálculo metabólico
 La tasa metabólica basal se calcula con Mifflin-St Jeor y se multiplica por el factor de actividad. El ajuste calórico depende del objetivo: +300 kcal en hipertrofia, −400 kcal en pérdida de grasa, y normocalórico en fuerza y mantenimiento, igual que la estrategia que infiere R12b. Hay tres resguardos, y la interfaz avisa cuando se aplica alguno:

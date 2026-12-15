@@ -9,11 +9,12 @@ from collections import Counter
 from data.exercises_db import EJERCICIOS, ROTACIONES, SESIONES
 from .facts import EsquemaBase, PerfilBiomecanico, PrescripcionEntrenamiento
 
+# Se completan como "restricción lumbar", "restricción lumbar y de hombro", etc.
 MOTIVOS = {
-    'axial': 'restricción lumbar',
-    'overhead': 'restricción de hombro',
-    'rodilla': 'restricción de rodilla',
-    'muneca': 'restricción de muñeca',
+    'axial': 'lumbar',
+    'overhead': 'de hombro',
+    'rodilla': 'de rodilla',
+    'muneca': 'de muñeca',
 }
 
 # Atributo de PerfilBiomecanico que activa cada marca del catálogo
@@ -37,6 +38,11 @@ def _permitido(ejercicio, restricciones):
     return not any(_marcado(ejercicio, marca) for marca in restricciones)
 
 
+def _enumerar(partes):
+    """['a'] → 'a'; ['a', 'b'] → 'a y b'; ['a', 'b', 'c'] → 'a, b y c'."""
+    return partes[0] if len(partes) == 1 else ', '.join(partes[:-1]) + ' y ' + partes[-1]
+
+
 def _al_alcance(ejercicio, experiencia):
     return NIVELES.index(ejercicio.get('nivel', 'principiante')) <= NIVELES.index(experiencia)
 
@@ -54,7 +60,7 @@ def _elegir(patron, variante, restricciones, usados, experiencia):
             if _permitido(preferido, restricciones):
                 return candidato, None, None  # solo se evitó repetir dentro de la sesión
             motivos = [MOTIVOS[m] for m in restricciones if _marcado(preferido, m)]
-            return candidato, preferido, ' y '.join(motivos)
+            return candidato, preferido, 'restricción ' + _enumerar(motivos)
 
     raise ValueError(f"El catálogo no tiene un ejercicio permitido para el patrón '{patron}'")
 

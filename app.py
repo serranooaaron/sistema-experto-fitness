@@ -2,12 +2,16 @@
 
 # app.py
 
+from datetime import date
+
 import streamlit as st
 import pandas as pd
 from engine.facts import Usuario, RestriccionSalud, RestriccionNutricional
 from engine.rules import MotorFitnessNutricion
 from engine.calculations import calcular_metabolismo
 from engine.routine import rutina_desde_hechos
+from utils.helpers import OBJETIVOS
+from utils.pdf_generator import generar_pdf, plan_desde_hechos
 
 st.set_page_config(page_title="Sistema Experto - Entrenamiento & Nutrición", layout="wide")
 
@@ -34,7 +38,8 @@ with st.sidebar:
     
     objetivo = st.selectbox(
         "Objetivo Principal",
-        ["hipertrofia", "perdidagrasa", "fuerza", "mantenimiento"]
+        list(OBJETIVOS),
+        format_func=OBJETIVOS.get,
     )
     
     dias = st.slider("Días disponibles por semana", 2, 6, 3)
@@ -115,6 +120,14 @@ if st.button("🚀 Generar Plan Personalizado"):
             )
         else:
             st.success("✅ Plan Generado con Éxito")
+
+        rutina = rutina_desde_hechos(hechos, dias, experiencia)
+        usuario = dict(edad=edad, sexo=sexo, peso=peso, altura=altura, actividad=actividad,
+                       experiencia=experiencia, objetivo=objetivo, dias=dias)
+        pdf = generar_pdf(plan_desde_hechos(usuario, hechos, metabolismo, rutina, date.today().strftime('%d/%m/%Y')))
+        # on_click="ignore": descargar no vuelve a ejecutar la app, así el plan sigue en pantalla
+        st.download_button("📄 Descargar plan en PDF", data=pdf, file_name="plan-entrenamiento-nutricion.pdf",
+                           mime="application/pdf", on_click="ignore")
         
         col1, col2 = st.columns(2)
         
@@ -150,7 +163,6 @@ if st.button("🚀 Generar Plan Personalizado"):
                     st.write(f"- ~~{r['ejercicio_excluido']}~~ ➡️ **Reemplazo:** {r['ejercicio_reemplazo']}")
 
         # Rutina concreta de cada día, armada con el catálogo de ejercicios
-        rutina = rutina_desde_hechos(hechos, dias, experiencia)
         if rutina:
             st.markdown("---")
             st.subheader("📅 Rutina semanal")
