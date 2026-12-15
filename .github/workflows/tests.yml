@@ -1,0 +1,38 @@
+# Corre las pruebas del motor en cada pull request y en cada cambio que entra a main.
+# Si este chequeo falla en un PR, el cambio no debería unirse.
+name: Tests
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+# Solo lectura del código: el workflow no necesita escribir en el repo.
+permissions:
+  contents: read
+
+# Un push nuevo a la misma rama cancela la corrida anterior, que ya quedó vieja.
+concurrency:
+  group: tests-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  tests:
+    name: Pruebas del motor y los cálculos
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.15"
+          cache: pip
+
+      - name: Instalar dependencias
+        run: python -m pip install -r requirements.txt
+
+      - name: Pruebas (unittest, incluye el barrido de todas las combinaciones)
+        run: python -m unittest discover -s tests -v
