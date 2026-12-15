@@ -3,13 +3,7 @@
 # Propósito: Definición del modelo de datos de la memoria de trabajo (Facts)
 # ==============================================================================
 
-import collections
-import collections.abc
-
-for nombre in ["Mapping", "MutableMapping", "Iterable", "Sequence"]:
-    if not hasattr(collections, nombre):
-        setattr(collections, nombre, getattr(collections.abc, nombre))
-
+# El parche de compatibilidad de experta se aplica en engine/__init__.py
 from experta import Fact
 
 # --- HECHOS BASE (Nivel 0) ---

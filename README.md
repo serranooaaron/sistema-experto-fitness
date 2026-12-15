@@ -24,8 +24,8 @@ El sistema evalúa el perfil biométrico, nivel de experiencia, disponibilidad h
 
 1. **Clonar el repositorio y acceder a la carpeta:**
    ```bash
-   git clone [URL_DE_TU_REPOSITORIO]
-   cd [NOMBRE_DE_LA_CARPETA]
+   git clone https://github.com/Gerago157/sistema_experto_fitness_nutricion.git
+   cd sistema_experto_fitness_nutricion
    ```
 
 2. **Instalar las dependencias fijadas:**
@@ -38,13 +38,11 @@ El sistema evalúa el perfil biométrico, nivel de experiencia, disponibilidad h
    streamlit run app.py
    ```
 
-4. **Ejecutar Casos de Prueba (Validación del Cliente):**
-   *(Nota: Asegúrate de tener un script o notebook para esto según las pautas de la cátedra)*
-   Para verificar la salida del sistema con los casos de prueba del cliente, ejecutar:
+4. **Ejecutar los casos de prueba:**
    ```bash
-   python [nombre_del_script_de_pruebas].py
-   # o abrir el notebook de validación.
+   python -m unittest discover -s tests -v
    ```
+   Las pruebas usan solo la biblioteca estándar (`unittest`). Cubren los bloqueos de seguridad, cada esquema de entrenamiento, las combinaciones de restricciones alimentarias y los cálculos metabólicos. Además recorren todas las combinaciones de la interfaz para comprobar que ningún perfil queda sin rutina o sin pauta nutricional. Tardan alrededor de dos minutos.
 
 ## Grilla de Reglas del Motor de Inferencia (Base de Conocimiento)
 El sistema cuenta con más de 20 reglas organizadas en 3 niveles de encadenamiento (Diagnóstico > Estrategia > Prescripción):
@@ -54,11 +52,12 @@ El sistema cuenta con más de 20 reglas organizadas en 3 niveles de encadenamien
 | **R01** | Seguridad | Objetivo fuerza + Lesión lumbar grave + Edad > 60 | Bloqueo preventivo de seguridad. |
 | **R02** | Seguridad | Principiante + Lesión lumbar grave | Bloqueo preventivo y derivación médica. |
 | **R03** | Diagnóstico | Edad < 40 + Actividad moderada/fuerte | Capacidad de recuperación: Alta. |
+| **R03b** | Diagnóstico | Edad < 40 + Actividad ligera | Capacidad de recuperación: Moderada. |
 | **R04** | Diagnóstico | Edad >= 40 o Actividad sedentaria | Capacidad de recuperación: Baja. |
 | **R05** | Biomecánica | Dolor lumbar o Lesión lumbar grave | Restricción axial activada. |
 | **R06** | Biomecánica | Molestia en hombro | Restricción overhead (empujes verticales) activada. |
 | **R07** | Esquema | Principiante + Recuperación baja | Esquema Base: Fullbody Adaptativo (volumen bajo). |
-| **R08** | Esquema | Principiante + Recuperación alta | Esquema Base: Fullbody Estándar (volumen moderado). |
+| **R08** | Esquema | Principiante + Recuperación alta o moderada | Esquema Base: Fullbody Estándar (volumen moderado). |
 | **R09** | Esquema | Intermedio | Esquema Base: Torso/Pierna (volumen moderado). |
 | **R10** | Esquema | Avanzado + Días disponibles >= 4 | Esquema Base: Push/Pull/Legs (volumen alto). |
 | **R10b** | Esquema | Avanzado + Días disponibles < 4 | Esquema Base: Torso/Pierna (volumen alto). |
@@ -68,11 +67,21 @@ El sistema cuenta con más de 20 reglas organizadas en 3 niveles de encadenamien
 | **R13** | Prescripción | Esquema Fullbody Adaptativo | 2 series, 12-15 reps, descanso 90-120s. |
 | **R14** | Prescripción | Esquema Fullbody Estándar | 3 series, 10-12 reps, descanso 90s. |
 | **R15** | Prescripción | Esquema Torso/Pierna | 3-4 series, 8-12 reps, descanso 90-120s. |
+| **R15b** | Prescripción | Esquema Torso/Pierna de volumen alto | 4 series, 6-10 reps, descanso 120s. |
 | **R16** | Prescripción | Esquema Push/Pull/Legs | 4-5 series, 6-10 reps, descanso 120s. |
 | **R17** | Adaptación | Restricción axial | Excluye Sentadilla/Peso Muerto -> Reemplaza por Prensa/Hip Thrust. |
 | **R18** | Adaptación | Restricción overhead | Excluye Press Militar/Jalón -> Reemplaza por Press Neutro/Elevaciones. |
 | **R19** | Pauta Nutricional | Déficit + Vegetarianismo | Pauta hiperproteica vegetal baja en grasas. |
 | **R20** | Pauta Nutricional | Superávit + Celiaquía | Pauta sin TACC rica en carbohidratos densos (arroz, batata). |
-| **R21** | Pauta Nutricional | Déficit + Sin restricciones | Pauta estándar para saciedad y retención de masa magra. |
-| **R22** | Pauta Nutricional | Superávit + Sin restricciones | Pauta estándar para maximizar rendimiento y síntesis muscular. |
+| **R21** | Pauta Nutricional | Déficit + No vegetariano | Pauta estándar para saciedad y retención de masa magra. |
+| **R22** | Pauta Nutricional | Superávit + No celíaco | Pauta estándar para maximizar rendimiento y síntesis muscular. |
 | **R23** | Pauta Nutricional | Mantenimiento | Pauta normocalórica para sostener rendimiento y masa actual. |
+| **R24** | Adaptación Nut. | Vegetarianismo + Superávit o Mantenimiento | Fuentes proteicas vegetales, control de B12 y hierro. |
+| **R25** | Adaptación Nut. | Celiaquía + Déficit o Mantenimiento | Pauta sin TACC con carbohidratos sin gluten. |
+
+## Cálculo metabólico
+La tasa metabólica basal se calcula con Mifflin-St Jeor y se multiplica por el factor de actividad. El ajuste calórico depende del objetivo: +300 kcal en hipertrofia, −400 kcal en pérdida de grasa, y normocalórico en fuerza y mantenimiento, igual que la estrategia que infiere R12b. Hay tres resguardos, y la interfaz avisa cuando se aplica alguno:
+* El déficit nunca baja de la tasa metabólica basal.
+* Con un IMC mayor a 25, la proteína se calcula sobre el peso que corresponde a un IMC de 25.
+* Los carbohidratos no bajan del 20 % de las calorías objetivo.
+

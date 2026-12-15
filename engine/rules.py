@@ -51,6 +51,11 @@ class MotorFitnessNutricion(KnowledgeEngine):
         self.declare(EvaluacionFisica(capacidad_recuperacion='baja'))
         self.declare(Justificacion(regla="R04", motivo="Capacidad de recuperación adaptada (baja/moderada) inferida por edad o sedentarismo."))
 
+    @Rule(Usuario(edad=MATCH.e, actividad='ligero'), TEST(lambda e: e < 40), salience=90)
+    def r03b_diag_recuperacion_moderada(self, e):
+        self.declare(EvaluacionFisica(capacidad_recuperacion='moderada'))
+        self.declare(Justificacion(regla="R03b", motivo="Capacidad de recuperación moderada inferida por edad menor a 40 con actividad diaria ligera."))
+
     @Rule(RestriccionSalud(tipo='dolor_lumbar') | RestriccionSalud(tipo='lesion_lumbar_grave'), salience=90)
     def r05_diag_biomec_axial(self):
         self.declare(PerfilBiomecanico(restriccion_axial=True))
@@ -69,8 +74,8 @@ class MotorFitnessNutricion(KnowledgeEngine):
         self.declare(EsquemaBase(tipo='Fullbody', volumen='bajo_adaptativo'))
         self.declare(Justificacion(regla="R07", motivo="Esquema base Fullbody de bajo volumen para principiantes con menor recuperación."))
 
-    @Rule(Usuario(experiencia='principiante'), EvaluacionFisica(capacidad_recuperacion='alta'), NOT(AlertaSeguridad()), salience=70)
-    def r08_estr_principiante_alta(self):
+    @Rule(Usuario(experiencia='principiante'), EvaluacionFisica(capacidad_recuperacion=MATCH.cap), TEST(lambda cap: cap in ['alta', 'moderada']), NOT(AlertaSeguridad()), salience=70)
+    def r08_estr_principiante_alta(self, cap):
         self.declare(EsquemaBase(tipo='Fullbody', volumen='moderado'))
         self.declare(Justificacion(regla="R08", motivo="Esquema base Fullbody estándar para adaptación neuromuscular."))
 
@@ -110,18 +115,27 @@ class MotorFitnessNutricion(KnowledgeEngine):
     @Rule(EsquemaBase(tipo='Fullbody', volumen='bajo_adaptativo'), NOT(AlertaSeguridad()), salience=50)
     def r13_pres_fb_bajo(self):
         self.declare(PrescripcionEntrenamiento(esquema="Fullbody Adaptativo", series_por_grupo="2 series", repeticiones="12 a 15 reps", descanso="90 a 120 seg"))
+        self.declare(Justificacion(regla="R13", motivo="Prescripción de bajo volumen y alto rango de repeticiones para priorizar técnica y recuperación."))
 
     @Rule(EsquemaBase(tipo='Fullbody', volumen='moderado'), NOT(AlertaSeguridad()), salience=50)
     def r14_pres_fb_mod(self):
         self.declare(PrescripcionEntrenamiento(esquema="Fullbody Estándar", series_por_grupo="3 series", repeticiones="10 a 12 reps", descanso="90 seg"))
+        self.declare(Justificacion(regla="R14", motivo="Prescripción de volumen moderado para la adaptación neuromuscular del principiante."))
 
     @Rule(EsquemaBase(tipo='Torso/Pierna', volumen='moderado'), NOT(AlertaSeguridad()), salience=50)
     def r15_pres_tp_mod(self):
         self.declare(PrescripcionEntrenamiento(esquema="División Torso / Pierna", series_por_grupo="3 a 4 series", repeticiones="8 a 12 reps", descanso="90 a 120 seg"))
+        self.declare(Justificacion(regla="R15", motivo="Prescripción de volumen moderado repartida en sesiones de torso y de pierna."))
+
+    @Rule(EsquemaBase(tipo='Torso/Pierna', volumen='alto'), NOT(AlertaSeguridad()), salience=50)
+    def r15b_pres_tp_alto(self):
+        self.declare(PrescripcionEntrenamiento(esquema="División Torso / Pierna (alto volumen)", series_por_grupo="4 series", repeticiones="6 a 10 reps", descanso="120 seg"))
+        self.declare(Justificacion(regla="R15b", motivo="Volumen alto concentrado en Torso/Pierna para un avanzado con menos de 4 días."))
 
     @Rule(EsquemaBase(tipo='Push/Pull/Legs', volumen='alto'), NOT(AlertaSeguridad()), salience=50)
     def r16_pres_ppl_alto(self):
         self.declare(PrescripcionEntrenamiento(esquema="Push / Pull / Legs", series_por_grupo="4 a 5 series", repeticiones="6 a 10 reps", descanso="120 seg"))
+        self.declare(Justificacion(regla="R16", motivo="Prescripción de volumen alto distribuida en empuje, tracción y pierna."))
 
     @Rule(PerfilBiomecanico(restriccion_axial=True), NOT(AlertaSeguridad()), salience=50)
     def r17_pres_excl_axial(self):
@@ -138,7 +152,7 @@ class MotorFitnessNutricion(KnowledgeEngine):
     # =========================================================================
     @Rule(EstrategiaNutricional(enfoque='deficit_hipocalorico'), RestriccionNutricional(tipo='vegetarianismo'), NOT(AlertaSeguridad()), salience=50)
     def r19_pres_nut_deficit_veg(self):
-        self.declare(PrescripcionNutricional(pauta="Déficit calórico vegetariano: Priorizar tofu, seitan, proteína aislada y fibras para saciedad con bajo aporte graso."))
+        self.declare(PrescripcionNutricional(pauta="Déficit calórico vegetariano: Priorizar tofu, tempeh, legumbres, proteína aislada y fibras para saciedad con bajo aporte graso."))
         self.declare(Justificacion(regla="R19", motivo="Ajuste de fuentes proteicas vegetales concentradas para lograr déficit sin perder masa magra."))
 
     @Rule(EstrategiaNutricional(enfoque='superavit_hipercalorico'), RestriccionNutricional(tipo='celiaquia'), NOT(AlertaSeguridad()), salience=50)
@@ -146,12 +160,12 @@ class MotorFitnessNutricion(KnowledgeEngine):
         self.declare(PrescripcionNutricional(pauta="Superávit sin TACC: Aumentar carbohidratos mediante arroz, quinoa, batata y harina de maíz; evitar avena no certificada."))
         self.declare(Justificacion(regla="R20", motivo="Selección de carbohidratos calóricamente densos libres de gluten para superávit."))
 
-    @Rule(EstrategiaNutricional(enfoque='deficit_hipocalorico'), NOT(RestriccionNutricional()), NOT(AlertaSeguridad()), salience=50)
+    @Rule(EstrategiaNutricional(enfoque='deficit_hipocalorico'), NOT(RestriccionNutricional(tipo='vegetarianismo')), NOT(AlertaSeguridad()), salience=50)
     def r21_pres_nut_deficit_std(self):
         self.declare(PrescripcionNutricional(pauta="Priorizar proteína magra (pollo, huevos, pescados) y vegetales fibrosos. Reducir carbohidratos en comidas alejadas del entrenamiento."))
         self.declare(Justificacion(regla="R21", motivo="Recomendación estándar de déficit para optimizar saciedad y rendimiento."))
 
-    @Rule(EstrategiaNutricional(enfoque='superavit_hipercalorico'), NOT(RestriccionNutricional()), NOT(AlertaSeguridad()), salience=50)
+    @Rule(EstrategiaNutricional(enfoque='superavit_hipercalorico'), NOT(RestriccionNutricional(tipo='celiaquia')), NOT(AlertaSeguridad()), salience=50)
     def r22_pres_nut_sup_std(self):
         self.declare(PrescripcionNutricional(pauta="Superávit estándar: Aumentar la ingesta de carbohidratos complejos (avena, arroz, pasta) alrededor del entrenamiento para maximizar el rendimiento y la recuperación."))
         self.declare(Justificacion(regla="R22", motivo="Recomendación estándar de superávit para apoyar el crecimiento muscular."))
@@ -160,3 +174,18 @@ class MotorFitnessNutricion(KnowledgeEngine):
     def r23_pres_nut_mant_std(self):
         self.declare(PrescripcionNutricional(pauta="Mantenimiento calórico: Balancear macronutrientes asegurando un aporte proteico adecuado para sostener la masa muscular y el nivel de fuerza."))
         self.declare(Justificacion(regla="R23", motivo="Recomendación de mantenimiento enfocada en sostener el rendimiento y la composición corporal actual."))
+
+    # =========================================================================
+    # NIVEL 3: ADAPTACIONES NUTRICIONALES COMPLEMENTARIAS (Saliencia 40)
+    # Se suman a la pauta de la estrategia cuando no hay una regla específica
+    # para esa combinación (R19 cubre déficit + vegetarianismo; R20, superávit + celiaquía).
+    # =========================================================================
+    @Rule(RestriccionNutricional(tipo='vegetarianismo'), EstrategiaNutricional(enfoque=MATCH.enf), TEST(lambda enf: enf != 'deficit_hipocalorico'), NOT(AlertaSeguridad()), salience=40)
+    def r24_pres_nut_vegetariano(self, enf):
+        self.declare(PrescripcionNutricional(pauta="Adaptación vegetariana: cubrir la proteína con legumbres, tofu, tempeh, huevos y lácteos, combinando legumbres con cereales; controlar vitamina B12 y hierro."))
+        self.declare(Justificacion(regla="R24", motivo="Fuentes proteicas vegetales para sostener la estrategia calórica sin carne."))
+
+    @Rule(RestriccionNutricional(tipo='celiaquia'), EstrategiaNutricional(enfoque=MATCH.enf), TEST(lambda enf: enf != 'superavit_hipercalorico'), NOT(AlertaSeguridad()), salience=40)
+    def r25_pres_nut_celiaquia(self, enf):
+        self.declare(PrescripcionNutricional(pauta="Adaptación sin TACC: elegir productos certificados y evitar trigo, avena no certificada, cebada y centeno; usar arroz, papa, batata, quinoa y maíz como fuente de carbohidratos."))
+        self.declare(Justificacion(regla="R25", motivo="Exclusión del gluten para que la pauta sea segura en celiaquía."))
