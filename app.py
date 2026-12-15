@@ -43,10 +43,14 @@ with st.sidebar:
     lesion_lumbar = st.checkbox("Dolor / Lesión Lumbar")
     lesion_lumbar_grave = st.checkbox("Lesión Lumbar Grave (Hernia/Diagnóstico Clínico)")
     molestia_hombro = st.checkbox("Molestia en Hombro")
+    molestia_rodilla = st.checkbox("Molestia en Rodilla")
+    molestia_muneca = st.checkbox("Molestia en Muñeca")
     
     st.subheader("🥗 Restricciones Alimentarias")
     celiaquia = st.checkbox("Celiaquía (Sin TACC)")
     vegetarianismo = st.checkbox("Vegetarianismo")
+    veganismo = st.checkbox("Veganismo", help="Sin ningún alimento de origen animal. Incluye las pautas vegetarianas.")
+    lactosa = st.checkbox("Intolerancia a la Lactosa")
 
 if st.button("🚀 Generar Plan Personalizado"):
     # 1. Ejecutar Cálculos Metabólicos Base
@@ -69,11 +73,19 @@ if st.button("🚀 Generar Plan Personalizado"):
         engine.declare(RestriccionSalud(tipo='dolor_lumbar'))
     if molestia_hombro:
         engine.declare(RestriccionSalud(tipo='molestia_hombro'))
+    if molestia_rodilla:
+        engine.declare(RestriccionSalud(tipo='molestia_rodilla'))
+    if molestia_muneca:
+        engine.declare(RestriccionSalud(tipo='molestia_muneca'))
         
     if celiaquia:
         engine.declare(RestriccionNutricional(tipo='celiaquia'))
     if vegetarianismo:
         engine.declare(RestriccionNutricional(tipo='vegetarianismo'))
+    if veganismo:
+        engine.declare(RestriccionNutricional(tipo='veganismo'))
+    if lactosa:
+        engine.declare(RestriccionNutricional(tipo='lactosa'))
         
     engine.run()
     
