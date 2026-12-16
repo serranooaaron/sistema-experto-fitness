@@ -18,9 +18,14 @@ concurrency:
 
 jobs:
   tests:
-    name: Pruebas del motor y los cálculos
+    # 3.14 es la versión con la que se publica en Streamlit Community Cloud; 3.15, la de desarrollo
+    name: Pruebas del motor y los cálculos (Python ${{ matrix.python }})
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ["3.14", "3.15"]
     steps:
       - uses: actions/checkout@v4
         with:
@@ -28,7 +33,7 @@ jobs:
 
       - uses: actions/setup-python@v5
         with:
-          python-version: "3.15"
+          python-version: ${{ matrix.python }}
           cache: pip
 
       - name: Instalar dependencias

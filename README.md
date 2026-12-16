@@ -19,7 +19,7 @@ El sistema evalúa el perfil biométrico, nivel de experiencia, disponibilidad h
 5. Exportar el plan completo a PDF.
 
 ## Requisitos y Versión
-* **Python:** Versión 3.10 o superior (Requerido para la correcta ejecución del parche de compatibilidad de la librería Experta).
+* **Python:** 3.14 o 3.15, las dos versiones en las que el CI corre las pruebas. Las dependencias fijadas en `requirements.txt` (pandas 3.1, numpy 2.5) no instalan en versiones viejas. El parche de compatibilidad de experta, en `engine/__init__.py`, se aplica solo.
 
 ## Instalación y Ejecución reproducibles
 
@@ -44,6 +44,15 @@ El sistema evalúa el perfil biométrico, nivel de experiencia, disponibilidad h
    python -m unittest discover -s tests -v
    ```
    Las pruebas usan solo la biblioteca estándar (`unittest`). Cubren los bloqueos de seguridad, cada esquema de entrenamiento, la rutina semanal, el PDF, las combinaciones de restricciones alimentarias y los cálculos metabólicos. Además recorren todas las combinaciones de la interfaz para comprobar que ningún perfil queda sin rutina o sin pauta nutricional, y que ninguna rutina incluye un ejercicio que su lesión excluye. Tardan alrededor de tres minutos.
+
+## Publicación en Streamlit Community Cloud
+La app no usa base de datos, claves ni archivos propios, así que se publica directo desde el repositorio:
+
+1. Entrar a [share.streamlit.io](https://share.streamlit.io) con la cuenta de GitHub y elegir **Create app**.
+2. Repositorio `serranooaaron/sistema-experto-fitness`, rama `main`, archivo `app.py`.
+3. En **Advanced settings**, elegir **Python 3.14**. Community Cloud ignora `runtime.txt`, y la versión solo se puede cambiar borrando la app y volviéndola a crear.
+
+Cada cambio que entra a `main` se publica solo. Como el CI corre las pruebas en cada pull request, a `main` llega solo código probado.
 
 ## Grilla de Reglas del Motor de Inferencia (Base de Conocimiento)
 El sistema cuenta con más de 20 reglas organizadas en 3 niveles de encadenamiento (Diagnóstico > Estrategia > Prescripción):
