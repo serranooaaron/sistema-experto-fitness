@@ -6,6 +6,8 @@
 * **Grupo Autor (Proveedor):** G
 * **Grupo Cliente:** H
 
+**App publicada:** [se-fitness.streamlit.app](https://se-fitness.streamlit.app)
+
 ---
 
 ## Descripción del Sistema
@@ -51,6 +53,8 @@ La app no usa base de datos, claves ni archivos propios, así que se publica dir
 1. Entrar a [share.streamlit.io](https://share.streamlit.io) con la cuenta de GitHub y elegir **Create app**.
 2. Repositorio `serranooaaron/sistema-experto-fitness`, rama `main`, archivo `app.py`.
 3. En **Advanced settings**, elegir **Python 3.14**. Community Cloud ignora `runtime.txt`, y la versión solo se puede cambiar borrando la app y volviéndola a crear.
+
+La app está publicada en [se-fitness.streamlit.app](https://se-fitness.streamlit.app), con Python 3.14. Si estuvo un tiempo sin visitas, se duerme, y la primera persona que entra la despierta con un botón; tarda unos segundos.
 
 Cada cambio que entra a `main` se publica solo. Como el CI corre las pruebas en cada pull request, a `main` llega solo código probado.
 
