@@ -81,6 +81,10 @@ def plan_desde_hechos(usuario, hechos, metabolismo, rutina, fecha):
         ('Objetivo', OBJETIVOS.get(usuario['objetivo'], usuario['objetivo'])),
         ('Días disponibles', f"{usuario['dias']} por semana"),
     ]
+    if 'sueno' in usuario:
+        perfil.append(('Sueño', f"{numero_es_ar(usuario['sueno'], 1)} horas por noche"))
+    if 'estres' in usuario:
+        perfil.append(('Estrés', usuario['estres'].capitalize()))
     tipos = []
     for h in hechos:
         tipo = h.get('tipo')
@@ -97,6 +101,7 @@ def plan_desde_hechos(usuario, hechos, metabolismo, rutina, fecha):
         'esquema': dict(esquema) if esquema else None,
         'exclusiones': [(h['ejercicio_excluido'], h['ejercicio_reemplazo']) for h in hechos if 'ejercicio_excluido' in h],
         'rutina': rutina,
+        'recomendaciones': [h['texto'] for h in hechos if type(h).__name__ == 'Recomendacion'],
         'traza': [(h['regla'], h['motivo']) for h in hechos if 'regla' in h and 'motivo' in h],
         'fecha': fecha,
     }
@@ -113,6 +118,7 @@ def generar_pdf(plan):
         esquema:      dict con esquema, series_por_grupo, repeticiones y descanso, o None
         exclusiones:  lista de (excluido, reemplazo)
         rutina:       resultado de armar_rutina, o None
+        recomendaciones: lista de textos de descanso (opcional)
         traza:        lista de (regla, motivo)
         fecha:        texto con la fecha de generación
     """
@@ -182,6 +188,13 @@ def generar_pdf(plan):
                    e['subseccion']),
                 _tabla(filas, [ancho * 0.06, ancho * 0.36, ancho * 0.22, ancho * 0.36], e),
             ]))
+
+    # Descanso
+    if plan.get('recomendaciones'):
+        h.append(_p('Descanso y recuperación', e['seccion']))
+        for texto in plan['recomendaciones']:
+            h.append(_p(f"• {texto}", e['texto']))
+            h.append(Spacer(1, 1.5 * mm))
 
     # Traza
     h.append(_p('Traza de inferencia', e['seccion']))

@@ -11,7 +11,7 @@
 ## Descripción del Sistema
 Este proyecto es un sistema experto basado en reglas lógicas diseñado para la prescripción personalizada de rutinas de entrenamiento y pautas nutricionales. El motor de inferencia está desarrollado en Python utilizando la librería `experta` (basada en encadenamiento hacia adelante), y la interfaz gráfica está construida con `streamlit`.
 
-El sistema evalúa el perfil biométrico, nivel de experiencia, disponibilidad horaria y restricciones de salud o alimentarias del usuario para:
+El sistema evalúa el perfil biométrico, nivel de experiencia, disponibilidad horaria, descanso (horas de sueño y estrés) y restricciones de salud o alimentarias del usuario para:
 1. Calcular el gasto metabólico y requerimientos de macronutrientes.
 2. Determinar la capacidad de recuperación física.
 3. Asignar esquemas de entrenamiento biomecánicamente seguros y armar la rutina de cada día, reemplazando los ejercicios que una lesión desaconseja.
@@ -50,10 +50,12 @@ El sistema cuenta con más de 20 reglas organizadas en 3 niveles de encadenamien
 
 | ID Regla | Categoría | Condición (Antecedente) | Acción / Conclusión (Consecuente) |
 | :--- | :--- | :--- | :--- |
+| **R33** | Diagnóstico | Sueño < 6 h o estrés alto | Fatiga acumulada (se evalúa antes que la recuperación). |
 | **R01** | Seguridad | Objetivo fuerza + Lesión lumbar grave + Edad > 60 | Bloqueo preventivo de seguridad. |
 | **R02** | Seguridad | Principiante + Lesión lumbar grave | Bloqueo preventivo y derivación médica. |
 | **R03** | Diagnóstico | Edad < 40 + Actividad moderada/fuerte | Capacidad de recuperación: Alta. |
 | **R03b** | Diagnóstico | Edad < 40 + Actividad ligera | Capacidad de recuperación: Moderada. |
+| **R04b** | Diagnóstico | Fatiga acumulada | Capacidad de recuperación: Baja (anula R03 y R03b). |
 | **R04** | Diagnóstico | Edad >= 40 o Actividad sedentaria | Capacidad de recuperación: Baja. |
 | **R05** | Biomecánica | Dolor lumbar o Lesión lumbar grave | Restricción axial activada. |
 | **R06** | Biomecánica | Molestia en hombro | Restricción overhead (empujes verticales) activada. |
@@ -86,6 +88,9 @@ El sistema cuenta con más de 20 reglas organizadas en 3 niveles de encadenamien
 | **R30** | Diagnóstico Nut. | Veganismo | Se infiere también vegetarianismo, para aplicar sus reglas. |
 | **R31** | Adaptación Nut. | Intolerancia a la lactosa (no vegano) | Lácteos deslactosados o bebidas vegetales fortificadas. |
 | **R32** | Adaptación Nut. | Veganismo | Proteína solo vegetal y suplementación de B12. |
+| **R34** | Ajuste | Fatiga + Intermedio o Avanzado | Una serie menos por ejercicio (mínimo 2); modifica la prescripción ya emitida. |
+| **R35** | Recomendación | Sueño < 7 h | Dormir de 7 a 9 horas y hábitos de higiene del sueño. |
+| **R36** | Recomendación | Estrés alto | Actividad de baja intensidad, entrenar lejos del fallo y no sumar volumen. |
 
 ## Rutina semanal
 Con el esquema, la prescripción y las restricciones que infiere el motor, `engine/routine.py` arma la rutina de cada día usando el catálogo de `data/exercises_db.py`.
@@ -95,8 +100,15 @@ Con el esquema, la prescripción y las restricciones que infiere el motor, `engi
 * **Reemplazos:** con restricción lumbar (R05), de hombro (R06), de rodilla (R26) o de muñeca (R27), cada ejercicio excluido se cambia por el siguiente permitido del mismo patrón, y la tabla del día dice cuál reemplaza y por qué.
 * **Variedad:** cuando una sesión se repite en la semana usa otras variantes del mismo patrón, y nunca repite un ejercicio dentro del mismo día.
 
+## Descanso y fatiga
+La barra lateral pide las horas de sueño y el nivel de estrés. Con menos de 6 horas o estrés alto, R33 infiere fatiga acumulada, y el plan baja el volumen de dos maneras según la experiencia:
+* **Principiantes:** la capacidad de recuperación pasa a baja (R04b), así que reciben el Fullbody adaptativo de 2 series.
+* **Intermedios y avanzados:** R34 modifica la prescripción ya emitida y resta una serie por ejercicio, con un mínimo de 2. El hecho `VolumenAjustado` evita que la reducción se aplique dos veces.
+
+Con menos de 7 horas de sueño, o con estrés alto, la app y el PDF suman recomendaciones de descanso (R35 y R36). Si un perfil no trae datos de sueño ni de estrés, el motor funciona igual que antes.
+
 ## Plan en PDF
-Cuando el plan se genera, el botón **Descargar plan en PDF** baja un documento A4 con el perfil cargado, la pauta nutricional con calorías y macronutrientes, el esquema y la rutina de cada día con sus reemplazos, y la traza de reglas que se dispararon. Lo arma `utils/pdf_generator.py` con reportlab, a partir de los mismos datos que muestra la app. El mismo plan genera siempre el mismo archivo, y los números van con formato argentino (2.271 kcal, 70,5 kg). Si el motor bloquea el plan por seguridad, no se ofrece la descarga.
+Cuando el plan se genera, el botón **Descargar plan en PDF** baja un documento A4 con el perfil cargado, la pauta nutricional con calorías y macronutrientes, las recomendaciones de descanso, el esquema y la rutina de cada día con sus reemplazos, y la traza de reglas que se dispararon. Lo arma `utils/pdf_generator.py` con reportlab, a partir de los mismos datos que muestra la app. El mismo plan genera siempre el mismo archivo, y los números van con formato argentino (2.271 kcal, 70,5 kg). Si el motor bloquea el plan por seguridad, no se ofrece la descarga.
 
 ## Cálculo metabólico
 La tasa metabólica basal se calcula con Mifflin-St Jeor y se multiplica por el factor de actividad. El ajuste calórico depende del objetivo: +300 kcal en hipertrofia, −400 kcal en pérdida de grasa, y normocalórico en fuerza y mantenimiento, igual que la estrategia que infiere R12b. Hay tres resguardos, y la interfaz avisa cuando se aplica alguno:
