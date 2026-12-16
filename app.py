@@ -43,6 +43,11 @@ with st.sidebar:
     )
     
     dias = st.slider("Días disponibles por semana", 2, 6, 3)
+
+    st.subheader("😴 Descanso")
+    sueno = st.slider("Horas de sueño por noche", 4.0, 10.0, 7.0, step=0.5, format="%.1f h")
+    estres = st.select_slider("Nivel de estrés", options=["bajo", "moderado", "alto"], value="moderado",
+                              help="Con menos de 6 horas de sueño o estrés alto, el plan baja el volumen.")
     
     st.subheader("🩺 Restricciones de Salud")
     lesion_lumbar = st.checkbox("Dolor / Lesión Lumbar")
@@ -69,7 +74,8 @@ if st.button("🚀 Generar Plan Personalizado"):
     engine.declare(Usuario(
         edad=edad, peso=peso, altura=altura, sexo=sexo,
         actividad=actividad,  # Variable agregada para que el motor evalúe correctamente
-        experiencia=experiencia, objetivo=objetivo, dias_disponibles=dias
+        experiencia=experiencia, objetivo=objetivo, dias_disponibles=dias,
+        sueno=sueno, estres=estres,
     ))
     
     if lesion_lumbar_grave:
@@ -123,7 +129,7 @@ if st.button("🚀 Generar Plan Personalizado"):
 
         rutina = rutina_desde_hechos(hechos, dias, experiencia)
         usuario = dict(edad=edad, sexo=sexo, peso=peso, altura=altura, actividad=actividad,
-                       experiencia=experiencia, objetivo=objetivo, dias=dias)
+                       experiencia=experiencia, objetivo=objetivo, dias=dias, sueno=sueno, estres=estres)
         pdf = generar_pdf(plan_desde_hechos(usuario, hechos, metabolismo, rutina, date.today().strftime('%d/%m/%Y')))
         # on_click="ignore": descargar no vuelve a ejecutar la app, así el plan sigue en pantalla
         st.download_button("📄 Descargar plan en PDF", data=pdf, file_name="plan-entrenamiento-nutricion.pdf",
@@ -161,6 +167,13 @@ if st.button("🚀 Generar Plan Personalizado"):
                 st.markdown("**🚫 Adaptaciones Biomecánicas (Exclusiones):**")
                 for r in reemplazos:
                     st.write(f"- ~~{r['ejercicio_excluido']}~~ ➡️ **Reemplazo:** {r['ejercicio_reemplazo']}")
+
+        recomendaciones = [h['texto'] for h in hechos if type(h).__name__ == 'Recomendacion']
+        if recomendaciones:
+            st.markdown("---")
+            st.subheader("😴 Descanso y recuperación")
+            for texto in recomendaciones:
+                st.info(texto)
 
         # Rutina concreta de cada día, armada con el catálogo de ejercicios
         if rutina:

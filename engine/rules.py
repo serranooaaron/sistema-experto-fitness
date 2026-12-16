@@ -1,12 +1,16 @@
 # engine/rules.py El motor implementa las +20 reglas lógicas requeridas, usando encadenamiento hacia adelante, saliencia, exlusión de ejercicios y bloqueo preventivo de seguridad
 
 
-from experta import KnowledgeEngine, Rule, MATCH, NOT, AS, TEST, P
+from experta import KnowledgeEngine, Rule, MATCH, NOT, AS, TEST, P, W
 from .facts import (
     Usuario, RestriccionSalud, RestriccionNutricional, EvaluacionFisica,
     PerfilBiomecanico, EsquemaBase, EstrategiaNutricional,
-    PrescripcionEntrenamiento, PrescripcionNutricional, AlertaSeguridad, Justificacion
+    PrescripcionEntrenamiento, PrescripcionNutricional, AlertaSeguridad, Justificacion,
+    FatigaAcumulada, VolumenAjustado, Recomendacion,
 )
+
+SUENO_MINIMO_RECUPERACION = 6   # horas: por debajo, la recuperación queda comprometida
+SUENO_RECOMENDADO = 7           # horas: por debajo, se recomienda dormir más
 
 class MotorFitnessNutricion(KnowledgeEngine):
 
@@ -39,9 +43,24 @@ class MotorFitnessNutricion(KnowledgeEngine):
         self.declare(Justificacion(regla="R02", motivo="Protección al usuario sin experiencia motriz con lesiones graves."))
 
     # =========================================================================
+    # NIVEL 1: FATIGA (Saliencia 95). Va antes del diagnóstico de recuperación,
+    # que la usa. Los perfiles sin datos de sueño ni estrés no la disparan.
+    # =========================================================================
+    @Rule(Usuario(sueno=MATCH.horas, estres=MATCH.estres),
+          TEST(lambda horas, estres: horas < SUENO_MINIMO_RECUPERACION or estres == 'alto'), salience=95)
+    def r33_diag_fatiga(self, horas, estres):
+        self.declare(FatigaAcumulada())
+        causas = []
+        if horas < SUENO_MINIMO_RECUPERACION:
+            causas.append(f"menos de {SUENO_MINIMO_RECUPERACION} horas de sueño")
+        if estres == 'alto':
+            causas.append("estrés alto")
+        self.declare(Justificacion(regla="R33", motivo=f"Recuperación comprometida por {' y '.join(causas)}."))
+
+    # =========================================================================
     # NIVEL 1: DIAGNÓSTICO FÍSICO Y BIOMECÁNICO (Saliencia 90)
     # =========================================================================
-    @Rule(Usuario(edad=MATCH.e, actividad=MATCH.act), TEST(lambda e, act: e < 40 and act in ['moderado', 'fuerte']), salience=90)
+    @Rule(Usuario(edad=MATCH.e, actividad=MATCH.act), TEST(lambda e, act: e < 40 and act in ['moderado', 'fuerte']), NOT(FatigaAcumulada()), salience=90)
     def r03_diag_recuperacion_alta(self, e, act):
         self.declare(EvaluacionFisica(capacidad_recuperacion='alta'))
         self.declare(Justificacion(regla="R03", motivo="Capacidad de recuperación alta inferida por edad menor a 40 y vida activa."))
@@ -51,10 +70,15 @@ class MotorFitnessNutricion(KnowledgeEngine):
         self.declare(EvaluacionFisica(capacidad_recuperacion='baja'))
         self.declare(Justificacion(regla="R04", motivo="Capacidad de recuperación adaptada (baja/moderada) inferida por edad o sedentarismo."))
 
-    @Rule(Usuario(edad=MATCH.e, actividad='ligero'), TEST(lambda e: e < 40), salience=90)
+    @Rule(Usuario(edad=MATCH.e, actividad='ligero'), TEST(lambda e: e < 40), NOT(FatigaAcumulada()), salience=90)
     def r03b_diag_recuperacion_moderada(self, e):
         self.declare(EvaluacionFisica(capacidad_recuperacion='moderada'))
         self.declare(Justificacion(regla="R03b", motivo="Capacidad de recuperación moderada inferida por edad menor a 40 con actividad diaria ligera."))
+
+    @Rule(FatigaAcumulada(), salience=90)
+    def r04b_diag_recuperacion_baja_por_fatiga(self):
+        self.declare(EvaluacionFisica(capacidad_recuperacion='baja'))
+        self.declare(Justificacion(regla="R04b", motivo="Capacidad de recuperación baja por fatiga acumulada, aunque la edad y la actividad permitirían más."))
 
     @Rule(RestriccionSalud(tipo='dolor_lumbar') | RestriccionSalud(tipo='lesion_lumbar_grave'), salience=90)
     def r05_diag_biomec_axial(self):
@@ -129,27 +153,27 @@ class MotorFitnessNutricion(KnowledgeEngine):
     # =========================================================================
     @Rule(EsquemaBase(tipo='Fullbody', volumen='bajo_adaptativo'), NOT(AlertaSeguridad()), salience=50)
     def r13_pres_fb_bajo(self):
-        self.declare(PrescripcionEntrenamiento(esquema="Fullbody Adaptativo", series_por_grupo="2 series", repeticiones="12 a 15 reps", descanso="90 a 120 seg"))
+        self.declare(PrescripcionEntrenamiento(esquema="Fullbody Adaptativo", series_por_grupo="2 series", series_min=2, series_max=2, repeticiones="12 a 15 reps", descanso="90 a 120 seg"))
         self.declare(Justificacion(regla="R13", motivo="Prescripción de bajo volumen y alto rango de repeticiones para priorizar técnica y recuperación."))
 
     @Rule(EsquemaBase(tipo='Fullbody', volumen='moderado'), NOT(AlertaSeguridad()), salience=50)
     def r14_pres_fb_mod(self):
-        self.declare(PrescripcionEntrenamiento(esquema="Fullbody Estándar", series_por_grupo="3 series", repeticiones="10 a 12 reps", descanso="90 seg"))
+        self.declare(PrescripcionEntrenamiento(esquema="Fullbody Estándar", series_por_grupo="3 series", series_min=3, series_max=3, repeticiones="10 a 12 reps", descanso="90 seg"))
         self.declare(Justificacion(regla="R14", motivo="Prescripción de volumen moderado para la adaptación neuromuscular del principiante."))
 
     @Rule(EsquemaBase(tipo='Torso/Pierna', volumen='moderado'), NOT(AlertaSeguridad()), salience=50)
     def r15_pres_tp_mod(self):
-        self.declare(PrescripcionEntrenamiento(esquema="División Torso / Pierna", series_por_grupo="3 a 4 series", repeticiones="8 a 12 reps", descanso="90 a 120 seg"))
+        self.declare(PrescripcionEntrenamiento(esquema="División Torso / Pierna", series_por_grupo="3 a 4 series", series_min=3, series_max=4, repeticiones="8 a 12 reps", descanso="90 a 120 seg"))
         self.declare(Justificacion(regla="R15", motivo="Prescripción de volumen moderado repartida en sesiones de torso y de pierna."))
 
     @Rule(EsquemaBase(tipo='Torso/Pierna', volumen='alto'), NOT(AlertaSeguridad()), salience=50)
     def r15b_pres_tp_alto(self):
-        self.declare(PrescripcionEntrenamiento(esquema="División Torso / Pierna (alto volumen)", series_por_grupo="4 series", repeticiones="6 a 10 reps", descanso="120 seg"))
+        self.declare(PrescripcionEntrenamiento(esquema="División Torso / Pierna (alto volumen)", series_por_grupo="4 series", series_min=4, series_max=4, repeticiones="6 a 10 reps", descanso="120 seg"))
         self.declare(Justificacion(regla="R15b", motivo="Volumen alto concentrado en Torso/Pierna para un avanzado con menos de 4 días."))
 
     @Rule(EsquemaBase(tipo='Push/Pull/Legs', volumen='alto'), NOT(AlertaSeguridad()), salience=50)
     def r16_pres_ppl_alto(self):
-        self.declare(PrescripcionEntrenamiento(esquema="Push / Pull / Legs", series_por_grupo="4 a 5 series", repeticiones="6 a 10 reps", descanso="120 seg"))
+        self.declare(PrescripcionEntrenamiento(esquema="Push / Pull / Legs", series_por_grupo="4 a 5 series", series_min=4, series_max=5, repeticiones="6 a 10 reps", descanso="120 seg"))
         self.declare(Justificacion(regla="R16", motivo="Prescripción de volumen alto distribuida en empuje, tracción y pierna."))
 
     @Rule(PerfilBiomecanico(restriccion_axial=True), NOT(AlertaSeguridad()), salience=50)
@@ -224,4 +248,28 @@ class MotorFitnessNutricion(KnowledgeEngine):
     def r32_pres_nut_vegano(self):
         self.declare(PrescripcionNutricional(pauta="Adaptación vegana: cubrir la proteína con legumbres, tofu, tempeh y proteína vegetal en polvo, combinando legumbres con cereales; suplementar vitamina B12 y cuidar calcio, hierro y omega-3 (semillas de lino o chía, nueces)."))
         self.declare(Justificacion(regla="R32", motivo="Fuentes proteicas exclusivamente vegetales y suplementación de B12, que no aportan los alimentos de origen vegetal."))
+
+    # =========================================================================
+    # NIVEL 4: AJUSTE POR FATIGA Y RECOMENDACIONES (Saliencia 45)
+    # Refina la prescripción ya emitida: modifica el hecho en lugar de crear otro.
+    # =========================================================================
+    @Rule(AS.prescripcion << PrescripcionEntrenamiento(esquema=W(), series_min=MATCH.smin, series_max=MATCH.smax),
+          FatigaAcumulada(), Usuario(experiencia=MATCH.exp), TEST(lambda exp: exp != 'principiante'),
+          NOT(VolumenAjustado()), NOT(AlertaSeguridad()), salience=45)
+    def r34_ajuste_volumen_por_fatiga(self, prescripcion, smin, smax, exp):
+        nuevo_min, nuevo_max = max(2, smin - 1), max(2, smax - 1)
+        texto = f"{nuevo_min} series" if nuevo_min == nuevo_max else f"{nuevo_min} a {nuevo_max} series"
+        self.declare(VolumenAjustado())
+        self.modify(prescripcion, series_min=nuevo_min, series_max=nuevo_max, series_por_grupo=texto)
+        self.declare(Justificacion(regla="R34", motivo=f"Una serie menos por ejercicio ({texto}) mientras dure la fatiga, para no acumular más de lo que se recupera."))
+
+    @Rule(Usuario(sueno=MATCH.horas), TEST(lambda horas: horas < SUENO_RECOMENDADO), NOT(AlertaSeguridad()), salience=45)
+    def r35_recomendacion_sueno(self, horas):
+        self.declare(Recomendacion(texto="Apuntar a dormir de 7 a 9 horas: la recuperación muscular y la regulación del apetito dependen del sueño. Ayudan un horario fijo para acostarse y levantarse, y evitar pantallas y cafeína en las horas previas."))
+        self.declare(Justificacion(regla="R35", motivo="Recomendación de sueño por dormir menos de 7 horas."))
+
+    @Rule(Usuario(estres='alto'), NOT(AlertaSeguridad()), salience=45)
+    def r36_recomendacion_estres(self):
+        self.declare(Recomendacion(texto="Con estrés alto conviene sumar actividad de baja intensidad (caminatas, movilidad, respiración), entrenar lejos del fallo y no agregar volumen hasta que baje."))
+        self.declare(Justificacion(regla="R36", motivo="Recomendación de manejo del estrés por nivel de estrés alto."))
 

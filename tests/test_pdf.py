@@ -111,6 +111,15 @@ class TestPdf(unittest.TestCase):
         texto = texto_del_pdf(generar_pdf(plan))
         self.assertIn('no generó un esquema', texto)
 
+    def test_incluye_sueno_estres_y_recomendaciones_de_descanso(self):
+        plan = plan_para(experiencia='intermedio', sueno=5.5, estres='alto')
+        self.assertIn(('Sueño', '5,5 horas por noche'), plan['perfil'])
+        self.assertEqual(len(plan['recomendaciones']), 2)
+        texto = texto_del_pdf(generar_pdf(plan))
+        self.assertIn('Descanso y recuperación', texto)
+        self.assertIn('R34', texto)
+        self.assertIn('2 a 3 series', texto)
+
     def test_mismo_plan_mismo_archivo(self):
         plan = plan_para(salud=['molestia_rodilla'])
         self.assertEqual(generar_pdf(plan), generar_pdf(plan))

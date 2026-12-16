@@ -33,4 +33,16 @@ class EstrategiaNutricional(Fact):
 class PrescripcionEntrenamiento(Fact): pass
 class PrescripcionNutricional(Fact): pass
 class AlertaSeguridad(Fact): pass
+
+class FatigaAcumulada(Fact):
+    """Recuperación comprometida por poco sueño o estrés alto (Nivel 1)"""
+    pass
+
+class VolumenAjustado(Fact):
+    """Marca que la prescripción ya se redujo por fatiga, para no reducirla dos veces"""
+    pass
+
+class Recomendacion(Fact):
+    """Indicación de hábitos que acompaña al plan (descanso, manejo del estrés)"""
+    pass
 class Justificacion(Fact): pass
