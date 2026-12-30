@@ -60,3 +60,13 @@ def comparar(plan, escenario):
         'quita': _solo_en(_indicaciones(plan), _indicaciones(escenario)),
         'reglas': _solo_en(_reglas(escenario), _reglas(plan)),
     }
+
+
+def detalles(diferencias):
+    """Lo que acompaña a la tabla de diferencias: lista de (título, textos), sin los grupos vacíos."""
+    grupos = [
+        ('Por qué cambia', [f"{motivo} ({regla})" for regla, motivo in diferencias['reglas']]),
+        ('Indicaciones que se suman', diferencias['agrega']),
+        ('Indicaciones que dejan de aplicarse', diferencias['quita']),
+    ]
+    return [(titulo, textos) for titulo, textos in grupos if textos]

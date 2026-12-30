@@ -11,7 +11,7 @@ from recarga import descartar_modulos_viejos
 descartar_modulos_viejos()  # tiene que ir antes de importar engine y utils
 
 from engine.alternativas import otros_esquemas
-from engine.comparacion import comparar
+from engine.comparacion import comparar, detalles
 from engine.plan import armar_plan
 from engine.routine import enumerar
 from engine.rules import CONDICIONES_CON_AUTORIZACION
@@ -162,7 +162,7 @@ def mostrar_sesiones(rutina):
             st.table(tabla)
 
 
-def mostrar_comparacion(plan, entradas):
+def mostrar_comparacion(plan, entradas, otros):
     """Cambia un solo dato del plan generado y muestra qué diferencias produce."""
     st.markdown("---")
     st.subheader("⚖️ Comparar con otro escenario")
@@ -187,8 +187,8 @@ def mostrar_comparacion(plan, entradas):
         return
 
     diferencias = comparar(plan, escenario)
+    columnas = [f"Tu plan: {mostrar(perfil[dato])}", f"Con: {mostrar(valor)}"]
     if diferencias['cambian']:
-        columnas = [f"Tu plan: {mostrar(perfil[dato])}", f"Con: {mostrar(valor)}"]
         st.table(pd.DataFrame([fila[1:] for fila in diferencias['cambian']], columns=columnas,
                               index=[fila[0] for fila in diferencias['cambian']]))
         if diferencias['iguales']:
@@ -196,15 +196,15 @@ def mostrar_comparacion(plan, entradas):
     else:
         st.info("Con ese cambio, el entrenamiento y las calorías quedan iguales.")
 
-    for titulo, textos in [("Por qué cambia", [f"{motivo} ({regla})" for regla, motivo in diferencias['reglas']]),
-                           ("Indicaciones que se suman", diferencias['agrega']),
-                           ("Indicaciones que dejan de aplicarse", diferencias['quita'])]:
-        if textos:
-            st.markdown(f"**{titulo}:**")
-            st.markdown(lista(textos))
+    for titulo, textos in detalles(diferencias):
+        st.markdown(f"**{titulo}:**")
+        st.markdown(lista(textos))
     if any(dato in ('Esquema', 'Días de entrenamiento') for dato, _, _ in diferencias['cambian']):
         with st.expander("Ver la rutina de este escenario"):
             mostrar_sesiones(escenario['rutina'])
+    comparacion = {**diferencias, 'columnas': columnas, 'detalles': detalles(diferencias)}
+    st.download_button("📄 Descargar el plan con esta comparación", data=generar_pdf(plan, otros, comparacion),
+                       file_name="plan-con-comparacion.pdf", mime="application/pdf", on_click="ignore")
 
 
 def mostrar_razonamiento(plan):
@@ -227,9 +227,7 @@ def mostrar_otros_esquemas(otros):
     st.subheader("❓ ¿Por qué no me dio otro esquema?")
     st.caption("Con el resto de tus datos igual, esto es lo mínimo que tendría que cambiar para recibir cada uno. "
                "No es una meta: muestra qué mira el motor para decidir.")
-    st.markdown(lista(
-        f"**{esquema}:** {enumerar(cambios) if cambios else 'no está disponible con tus respuestas de salud'}."
-        for esquema, cambios in otros))
+    st.markdown(lista(f"**{esquema}:** {texto}" for esquema, texto in otros))
 
 
 st.set_page_config(page_title="Sistema Experto - Entrenamiento & Nutrición", layout="wide")
@@ -327,8 +325,10 @@ if st.button("🚀 Generar Plan Personalizado"):
     plan = armar_plan(**entradas, fecha=date.today().strftime('%d/%m/%Y'))
     generado = {'entradas': entradas, 'plan': plan}
     if not plan['bloqueos']:
-        generado['pdf'] = generar_pdf(plan)
-        generado['otros'] = otros_esquemas(entradas['perfil'], entradas['salud'], autorizado)
+        generado['otros'] = [
+            (esquema, f"{enumerar(cambios) if cambios else 'no está disponible con tus respuestas de salud'}.")
+            for esquema, cambios in otros_esquemas(entradas['perfil'], entradas['salud'], autorizado)]
+        generado['pdf'] = generar_pdf(plan, generado['otros'])
     st.session_state['generado'] = generado
 
 # El plan queda guardado en la sesión: tocar el formulario o comparar no lo borra de la pantalla
@@ -346,6 +346,6 @@ if generado:
         mostrar_bloqueo(plan)
     else:
         mostrar_plan(plan, generado['pdf'])
-        mostrar_comparacion(plan, del_plan)
+        mostrar_comparacion(plan, del_plan, generado['otros'])
         mostrar_razonamiento(plan)
         mostrar_otros_esquemas(generado['otros'])

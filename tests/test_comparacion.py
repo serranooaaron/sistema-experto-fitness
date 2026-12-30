@@ -141,6 +141,15 @@ class TestPantalla(unittest.TestCase):
         self.assertEqual(list(tabla.columns), ['Tu plan: Hipertrofia', 'Con: Pérdida de grasa'])
         self.assertNotIn('Esquema', tabla.index)
 
+    def test_la_comparacion_se_puede_descargar_junto_con_el_plan(self):
+        def descargas():
+            return [b.label for b in self.app.get('download_button')]
+        self.assertEqual(descargas(), ['📄 Descargar plan en PDF'])
+        self.app.selectbox(key='comparar_dato').select('dias_disponibles').run()
+        self.app.selectbox(key='comparar_dias_disponibles').select(5).run()
+        self.assertTrue(self._hay_plan())
+        self.assertEqual(descargas(), ['📄 Descargar plan en PDF', '📄 Descargar el plan con esta comparación'])
+
     def test_no_ofrece_comparar_con_el_valor_actual(self):
         self.app.selectbox(key='comparar_dato').select('dias_disponibles').run()
         self.assertEqual(self.app.selectbox(key='comparar_dias_disponibles').options,
