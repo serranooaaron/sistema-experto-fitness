@@ -85,6 +85,8 @@ def plan_desde_hechos(usuario, hechos, metabolismo, rutina, fecha):
         perfil.append(('Sueño', f"{numero_es_ar(usuario['sueno'], 1)} horas por noche"))
     if 'estres' in usuario:
         perfil.append(('Estrés', usuario['estres'].capitalize()))
+    if usuario.get('autorizado'):
+        perfil.append(('Autorización médica', 'Declarada por el usuario'))
     tipos = []
     for h in hechos:
         tipo = h.get('tipo')
@@ -101,7 +103,9 @@ def plan_desde_hechos(usuario, hechos, metabolismo, rutina, fecha):
         'esquema': dict(esquema) if esquema else None,
         'exclusiones': [(h['ejercicio_excluido'], h['ejercicio_reemplazo']) for h in hechos if 'ejercicio_excluido' in h],
         'rutina': rutina,
-        'recomendaciones': [h['texto'] for h in hechos if type(h).__name__ == 'Recomendacion'],
+        'cuidados': [h['texto'] for h in hechos if h.get('tema') == 'salud'],
+        'recomendaciones': [h['texto'] for h in hechos
+                            if type(h).__name__ == 'Recomendacion' and h.get('tema') != 'salud'],
         'traza': [(h['regla'], h['motivo']) for h in hechos if 'regla' in h and 'motivo' in h],
         'fecha': fecha,
     }
@@ -118,6 +122,7 @@ def generar_pdf(plan):
         esquema:      dict con esquema, series_por_grupo, repeticiones y descanso, o None
         exclusiones:  lista de (excluido, reemplazo)
         rutina:       resultado de armar_rutina, o None
+        cuidados:     lista de textos por condiciones de salud (opcional)
         recomendaciones: lista de textos de descanso (opcional)
         traza:        lista de (regla, motivo)
         fecha:        texto con la fecha de generación
@@ -144,6 +149,13 @@ def generar_pdf(plan):
     perfil.setStyle(TableStyle([('LINEBELOW', (0, 0), (-1, -1), 0.5, LINEA),
                                 ('TOPPADDING', (0, 0), (-1, -1), 2), ('BOTTOMPADDING', (0, 0), (-1, -1), 2)]))
     h.append(perfil)
+
+    # Cuidados de salud: van primero porque condicionan todo lo demás
+    if plan.get('cuidados'):
+        h.append(_p('Cuidados para tu salud', e['seccion']))
+        for texto in plan['cuidados']:
+            h.append(_p(f"• {texto}", e['texto']))
+            h.append(Spacer(1, 1.5 * mm))
 
     # Nutrición
     m = plan['metabolismo']

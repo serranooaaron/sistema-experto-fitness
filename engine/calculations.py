@@ -23,6 +23,14 @@ PORCENTAJE_GRASAS = 0.25   # de las calorías objetivo
 PORCENTAJE_MIN_CARBOS = 0.20
 
 
+def objetivo_calorico(objetivo, hechos):
+    """Objetivo con el que se calculan las calorías: con bajo peso, el motor cambia el déficit por mantenimiento."""
+    enfoques = [h['enfoque'] for h in hechos if 'enfoque' in h]
+    if objetivo == 'perdidagrasa' and 'mantenimiento_calorico' in enfoques:
+        return 'mantenimiento'
+    return objetivo
+
+
 def calcular_metabolismo(edad, peso_kg, altura_cm, sexo, nivel_actividad, objetivo):
     if sexo.lower() == 'masculino':
         tmb = (10 * peso_kg) + (6.25 * altura_cm) - (5 * edad) + 5
