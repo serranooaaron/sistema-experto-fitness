@@ -6,6 +6,10 @@ from datetime import date
 
 import streamlit as st
 import pandas as pd
+from recarga import descartar_modulos_viejos
+
+descartar_modulos_viejos()  # tiene que ir antes de importar engine y utils
+
 from engine.alternativas import otros_esquemas
 from engine.comparacion import comparar
 from engine.plan import armar_plan
