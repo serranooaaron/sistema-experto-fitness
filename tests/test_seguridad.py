@@ -169,6 +169,13 @@ class TestCuestionario(unittest.TestCase):
         self._generar()
         self.assertTrue(self._hay_plan())
 
+    def test_el_plan_muestra_su_razonamiento_y_los_otros_esquemas(self):
+        self._marcar('ninguna')
+        self._generar()
+        texto = ' '.join(m.value for m in self.app.markdown)
+        self.assertIn('→ **Capacidad de recuperación baja** (R04)', texto)
+        self.assertIn('- **Push / Pull / Legs:** nivel avanzado y 4 días o más por semana.', texto)
+
     def test_respuestas_contradictorias_piden_revisar(self):
         self._marcar('ninguna', 'dolor_pecho')
         self._generar()
@@ -180,6 +187,9 @@ class TestCuestionario(unittest.TestCase):
         self._generar()
         self.assertFalse(self._hay_plan())
         self.assertTrue(any('pecho' in w.value for w in self.app.warning))
+        texto = ' '.join(m.value for m in self.app.markdown)
+        self.assertIn('Dolor de pecho → **No se arma un plan** (R37)', texto)
+        self.assertNotIn('Push / Pull / Legs', texto)
 
     def test_presion_alta_genera_solo_con_autorizacion(self):
         self._marcar('hipertension')

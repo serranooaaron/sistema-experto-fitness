@@ -38,7 +38,7 @@ def _permitido(ejercicio, restricciones):
     return not any(_marcado(ejercicio, marca) for marca in restricciones)
 
 
-def _enumerar(partes):
+def enumerar(partes):
     """['a'] → 'a'; ['a', 'b'] → 'a y b'; ['a', 'b', 'c'] → 'a, b y c'."""
     return partes[0] if len(partes) == 1 else ', '.join(partes[:-1]) + ' y ' + partes[-1]
 
@@ -60,7 +60,7 @@ def _elegir(patron, variante, restricciones, usados, experiencia):
             if _permitido(preferido, restricciones):
                 return candidato, None, None  # solo se evitó repetir dentro de la sesión
             motivos = [MOTIVOS[m] for m in restricciones if _marcado(preferido, m)]
-            return candidato, preferido, 'restricción ' + _enumerar(motivos)
+            return candidato, preferido, 'restricción ' + enumerar(motivos)
 
     raise ValueError(f"El catálogo no tiene un ejercicio permitido para el patrón '{patron}'")
 
