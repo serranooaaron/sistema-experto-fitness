@@ -6,40 +6,191 @@ from datetime import date
 
 import streamlit as st
 import pandas as pd
-from engine.facts import AutorizacionMedica, Usuario, RestriccionSalud, RestriccionNutricional
-from engine.rules import CONDICIONES_CON_AUTORIZACION, MotorFitnessNutricion
 from engine.alternativas import otros_esquemas
-from engine.explicacion import explicar
-from engine.calculations import calcular_metabolismo, objetivo_calorico
-from engine.routine import enumerar, rutina_desde_hechos
-from utils.helpers import OBJETIVOS, PREGUNTAS_SALUD
-from utils.pdf_generator import generar_pdf, plan_desde_hechos
+from engine.comparacion import comparar
+from engine.plan import armar_plan
+from engine.routine import enumerar
+from engine.rules import CONDICIONES_CON_AUTORIZACION
+from utils.helpers import OBJETIVOS, PREGUNTAS_SALUD, numero_es_ar
+from utils.pdf_generator import generar_pdf
+
+# Datos que se pueden cambiar al comparar: nombre, valores posibles y cómo se muestran
+ESCENARIOS = {
+    'dias_disponibles': ('Días por semana', [2, 3, 4, 5, 6], lambda v: f"{v} días"),
+    'objetivo': ('Objetivo', list(OBJETIVOS), OBJETIVOS.get),
+    'sueno': ('Horas de sueño', [4 + n / 2 for n in range(13)], lambda v: f"{numero_es_ar(v, 1)} h"),
+    'estres': ('Nivel de estrés', ['bajo', 'moderado', 'alto'], str.capitalize),
+    'actividad': ('Actividad diaria', ['sedentario', 'ligero', 'moderado', 'fuerte'], str.capitalize),
+    'experiencia': ('Experiencia', ['principiante', 'intermedio', 'avanzado'], str.capitalize),
+}
 
 
-def mostrar_razonamiento(motor, hechos):
+def lista(textos):
+    return "\n".join(f"- {texto}" for texto in textos)
+
+
+def mostrar_bloqueo(plan):
+    """Bloqueo preventivo de seguridad (RF-06 / Criterio 5)."""
+    st.error("⛔ **BLOQUEO PREVENTIVO DE SEGURIDAD**")
+    for mensaje in plan['bloqueos']:
+        st.warning(mensaje)
+    st.info("No armamos un plan con estos datos. Consultá con un profesional de la salud antes de iniciar una rutina.")
+    mostrar_razonamiento(plan)
+
+
+def mostrar_plan(plan, pdf):
+    if plan['faltantes']:
+        st.warning(
+            f"⚠️ **Plan incompleto:** el motor no tiene reglas para generar {' ni '.join(plan['faltantes'])} "
+            "con este perfil. Revisá los datos ingresados o consultá a un profesional."
+        )
+    else:
+        st.success("✅ Plan Generado con Éxito")
+
+    # on_click="ignore": descargar no vuelve a ejecutar la app
+    st.download_button("📄 Descargar plan en PDF", data=pdf, file_name="plan-entrenamiento-nutricion.pdf",
+                       mime="application/pdf", on_click="ignore")
+
+    if plan['cuidados']:
+        st.subheader("❤️‍🩹 Cuidados para tu salud")
+        for texto in plan['cuidados']:
+            st.warning(texto)
+
+    col1, col2 = st.columns(2)
+
+    with col1:
+        metabolismo = plan['metabolismo']
+        st.subheader("📊 Pauta Nutricional & Metabólica")
+        st.metric("Calorías Objetivo", f"{metabolismo['calorias_target']} kcal")
+
+        c1, c2, c3 = st.columns(3)
+        c1.metric("Proteínas", f"{metabolismo['proteinas_g']} g")
+        c2.metric("Carbohidratos", f"{metabolismo['carbos_g']} g")
+        c3.metric("Grasas", f"{metabolismo['grasas_g']} g")
+
+        for nota in metabolismo['notas']:
+            st.caption(f"ℹ️ {nota}")
+
+        if plan['pautas']:
+            st.markdown("**Indicaciones Nutricionales Especiales:**")
+            st.markdown(lista(plan['pautas']))
+
+    with col2:
+        st.subheader("🏋️‍♂️ Plan de Entrenamiento")
+        if plan['esquema']:
+            e = plan['esquema']
+            st.write(f"**Esquema:** {e['esquema']}")
+            st.write(f"**Volumen:** {e['series_por_grupo']} | {e['repeticiones']}")
+            st.write(f"**Descanso:** {e['descanso']}")
+
+        if plan['exclusiones']:
+            st.markdown("**🚫 Adaptaciones Biomecánicas (Exclusiones):**")
+            st.markdown(lista(f"~~{excluido}~~ ➡️ **Reemplazo:** {reemplazo}"
+                              for excluido, reemplazo in plan['exclusiones']))
+
+    if plan['recomendaciones']:
+        st.markdown("---")
+        st.subheader("😴 Descanso y recuperación")
+        for texto in plan['recomendaciones']:
+            st.info(texto)
+
+    if plan['rutina']:
+        st.markdown("---")
+        st.subheader("📅 Rutina semanal")
+        st.caption("Ejercicios elegidos según el esquema, tu experiencia y tus restricciones. "
+                   "Si una lesión obliga a cambiar un ejercicio, la columna Adaptación dice cuál reemplaza y por qué.")
+        for nota in plan['rutina']['notas']:
+            st.info(nota)
+        mostrar_sesiones(plan['rutina'])
+
+
+def mostrar_sesiones(rutina):
+    """Una pestaña por día, con los ejercicios del catálogo."""
+    pestanias = st.tabs([s['titulo'] for s in rutina['sesiones']])
+    for pestania, sesion in zip(pestanias, rutina['sesiones']):
+        with pestania:
+            # Series y descanso son iguales en todo el día: van una vez arriba y la tabla
+            # queda con tres columnas, legible también en el celular.
+            primero = sesion['ejercicios'][0]
+            st.markdown(f"**{primero['series']} por ejercicio** · descanso de {primero['descanso']}")
+            columnas = ['ejercicio', 'repeticiones']
+            if any(e['nota'] for e in sesion['ejercicios']):
+                columnas.append('nota')
+            tabla = pd.DataFrame(sesion['ejercicios'])[columnas].rename(columns={
+                'ejercicio': 'Ejercicio', 'repeticiones': 'Repeticiones', 'nota': 'Adaptación',
+            })
+            tabla.index = range(1, len(tabla) + 1)
+            st.table(tabla)
+
+
+def mostrar_comparacion(plan, entradas):
+    """Cambia un solo dato del plan generado y muestra qué diferencias produce."""
+    st.markdown("---")
+    st.subheader("⚖️ Comparar con otro escenario")
+    st.caption("Cambiá un dato y mirá qué pasaría con el plan. El tuyo no se modifica.")
+    perfil = entradas['perfil']
+    col1, col2 = st.columns(2)
+    dato = col1.selectbox("Qué querés cambiar", list(ESCENARIOS), index=None, key="comparar_dato",
+                          format_func=lambda d: ESCENARIOS[d][0], placeholder="Elegí un dato")
+    if dato is None:
+        return
+    _, valores, mostrar = ESCENARIOS[dato]
+    valor = col2.selectbox("Cambiar a", [v for v in valores if v != perfil[dato]], index=None, key=f"comparar_{dato}",
+                           format_func=mostrar, placeholder="Elegí el valor nuevo")
+    if valor is None:
+        return
+
+    escenario = armar_plan(**{**entradas, 'perfil': {**perfil, dato: valor}})
+    if escenario['bloqueos']:
+        st.error("Por seguridad, el sistema no arma un plan en ese escenario.")
+        for mensaje in escenario['bloqueos']:
+            st.warning(mensaje)
+        return
+
+    diferencias = comparar(plan, escenario)
+    if diferencias['cambian']:
+        columnas = [f"Tu plan: {mostrar(perfil[dato])}", f"Con: {mostrar(valor)}"]
+        st.table(pd.DataFrame([fila[1:] for fila in diferencias['cambian']], columns=columnas,
+                              index=[fila[0] for fila in diferencias['cambian']]))
+        if diferencias['iguales']:
+            st.caption(f"Queda igual: {enumerar(diferencias['iguales']).lower()}.")
+    else:
+        st.info("Con ese cambio, el entrenamiento y las calorías quedan iguales.")
+
+    for titulo, textos in [("Por qué cambia", [f"{motivo} ({regla})" for regla, motivo in diferencias['reglas']]),
+                           ("Indicaciones que se suman", diferencias['agrega']),
+                           ("Indicaciones que dejan de aplicarse", diferencias['quita'])]:
+        if textos:
+            st.markdown(f"**{titulo}:**")
+            st.markdown(lista(textos))
+    if any(dato in ('Esquema', 'Días de entrenamiento') for dato, _, _ in diferencias['cambian']):
+        with st.expander("Ver la rutina de este escenario"):
+            mostrar_sesiones(escenario['rutina'])
+
+
+def mostrar_razonamiento(plan):
     """Cadena de cada conclusión y tabla con las reglas que se dispararon (RF-05 / Criterio 3)."""
     st.markdown("---")
     st.subheader("🔍 Cómo razonó el sistema")
     st.caption("Cada paso muestra en qué se apoyó el motor, qué concluyó y con qué regla. "
                "Una conclusión puede ser el punto de partida del paso siguiente.")
-    for numero, grupo in enumerate(explicar(motor)):
+    for numero, grupo in enumerate(plan['explicacion']):
         with st.expander(f"**{grupo['titulo']}**", expanded=numero == 0):
             st.markdown("\n".join(
                 f"{i}. {' + '.join(paso['apoyo'])} → **{' · '.join(paso['conclusion'])}** ({paso['regla']})  \n"
                 f"   {paso['motivo']}"
                 for i, paso in enumerate(grupo['pasos'], start=1)))
     with st.expander("Traza completa: todas las reglas que se dispararon"):
-        justificaciones = [h for h in hechos if 'regla' in h and 'motivo' in h]
-        st.table(pd.DataFrame(justificaciones)[['regla', 'motivo']])
+        st.table(pd.DataFrame(plan['traza'], columns=['regla', 'motivo']))
 
 
-def mostrar_otros_esquemas(perfil, salud, autorizado):
+def mostrar_otros_esquemas(otros):
     st.subheader("❓ ¿Por qué no me dio otro esquema?")
     st.caption("Con el resto de tus datos igual, esto es lo mínimo que tendría que cambiar para recibir cada uno. "
                "No es una meta: muestra qué mira el motor para decidir.")
-    st.markdown("\n".join(
-        f"- **{esquema}:** {enumerar(cambios) if cambios else 'no está disponible con tus respuestas de salud'}."
-        for esquema, cambios in otros_esquemas(perfil, salud, autorizado)))
+    st.markdown(lista(
+        f"**{esquema}:** {enumerar(cambios) if cambios else 'no está disponible con tus respuestas de salud'}."
+        for esquema, cambios in otros))
 
 
 st.set_page_config(page_title="Sistema Experto - Entrenamiento & Nutrición", layout="wide")
@@ -62,7 +213,8 @@ with st.sidebar:
     
     experiencia = st.selectbox(
         "Nivel de Experiencia",
-        ["principiante", "intermedio", "avanzado"]
+        ["principiante", "intermedio", "avanzado"],
+        key="experiencia",
     )
     
     objetivo = st.selectbox(
@@ -112,7 +264,20 @@ if lesion_lumbar_grave or any(tipo in CONDICIONES_CON_AUTORIZACION for tipo in c
                "Con la autorización, el plan usa menos series y cargas más livianas.")
     autorizado = st.checkbox("Tengo autorización para entrenar", key="autorizado")
 
+molestias = {'lesion_lumbar_grave': lesion_lumbar_grave, 'dolor_lumbar': lesion_lumbar,
+             'molestia_hombro': molestia_hombro, 'molestia_rodilla': molestia_rodilla,
+             'molestia_muneca': molestia_muneca}
+alimentarias = {'celiaquia': celiaquia, 'vegetarianismo': vegetarianismo, 'veganismo': veganismo, 'lactosa': lactosa}
+entradas = {
+    'perfil': dict(edad=edad, peso=peso, altura=altura, sexo=sexo, actividad=actividad, experiencia=experiencia,
+                   objetivo=objetivo, dias_disponibles=dias, sueno=sueno, estres=estres),
+    'salud': [tipo for tipo, marcada in molestias.items() if marcada] + condiciones,
+    'nutricion': [tipo for tipo, marcada in alimentarias.items() if marcada],
+    'autorizado': autorizado,
+}
+
 if st.button("🚀 Generar Plan Personalizado"):
+    st.session_state.pop('generado', None)
     if ninguna and condiciones:
         st.error("Marcaste «Ninguna de las anteriores» junto con otra opción. Revisá tus respuestas de salud.")
         st.stop()
@@ -120,147 +285,28 @@ if st.button("🚀 Generar Plan Personalizado"):
         st.error("Falta responder las preguntas de salud. Si no te pasa nada de la lista, marcá «Ninguna de las anteriores».")
         st.stop()
 
-    # 1. Inicializar y Ejecutar Motor de Inferencia (Experta)
-    engine = MotorFitnessNutricion()
-    engine.reset()
-    
-    # Declarar hechos iniciales
-    perfil = dict(edad=edad, peso=peso, altura=altura, sexo=sexo, actividad=actividad, experiencia=experiencia,
-                  objetivo=objetivo, dias_disponibles=dias, sueno=sueno, estres=estres)
-    engine.declare(Usuario(**perfil))
+    plan = armar_plan(**entradas, fecha=date.today().strftime('%d/%m/%Y'))
+    generado = {'entradas': entradas, 'plan': plan}
+    if not plan['bloqueos']:
+        generado['pdf'] = generar_pdf(plan)
+        generado['otros'] = otros_esquemas(entradas['perfil'], entradas['salud'], autorizado)
+    st.session_state['generado'] = generado
 
-    molestias = {'lesion_lumbar_grave': lesion_lumbar_grave, 'dolor_lumbar': lesion_lumbar,
-                 'molestia_hombro': molestia_hombro, 'molestia_rodilla': molestia_rodilla,
-                 'molestia_muneca': molestia_muneca}
-    salud = [tipo for tipo, marcada in molestias.items() if marcada] + condiciones
-    for tipo in salud:
-        engine.declare(RestriccionSalud(tipo=tipo))
-    if autorizado:
-        engine.declare(AutorizacionMedica())
+# El plan queda guardado en la sesión: tocar el formulario o comparar no lo borra de la pantalla
+generado = st.session_state.get('generado')
+if generado:
+    del_plan, plan = generado['entradas'], generado['plan']
+    if any(del_plan[campo] != entradas[campo] for campo in ('salud', 'autorizado')):
+        # Un plan armado con otras respuestas de salud puede no ser seguro: no se muestra
+        st.warning("Cambiaste tus respuestas de salud. Generá el plan de nuevo para que las tenga en cuenta.")
+        st.stop()
+    if del_plan != entradas:
+        st.warning("Cambiaste datos después de generar este plan. Volvé a generarlo para actualizarlo.")
 
-    if celiaquia:
-        engine.declare(RestriccionNutricional(tipo='celiaquia'))
-    if vegetarianismo:
-        engine.declare(RestriccionNutricional(tipo='vegetarianismo'))
-    if veganismo:
-        engine.declare(RestriccionNutricional(tipo='veganismo'))
-    if lactosa:
-        engine.declare(RestriccionNutricional(tipo='lactosa'))
-        
-    engine.run()
-    
-    # 2. Procesar Resultados de la Memoria de Trabajo
-    hechos = list(engine.facts.values())
-    
-    # Verificar si hubo un Bloqueo Preventivo de Seguridad (RF-06 / Criterio 5)
-    alertas = [h for h in hechos if h.get('tipo') == 'bloqueo_preventivo']
-    
-    if alertas:
-        st.error(f"⛔ **BLOQUEO PREVENTIVO DE SEGURIDAD**")
-        for alerta in alertas:
-            st.warning(alerta['mensaje'])
-        st.info("No armamos un plan con estos datos. Consultá con un profesional de la salud antes de iniciar una rutina.")
-        mostrar_razonamiento(engine, hechos)
+    if plan['bloqueos']:
+        mostrar_bloqueo(plan)
     else:
-        # 3. Calcular calorías y macros con el objetivo que admitió el motor
-        metabolismo = calcular_metabolismo(edad, peso, altura, sexo, actividad, objetivo_calorico(objetivo, hechos))
-
-        esquemas = [h for h in hechos if 'esquema' in h]
-        pautas_nut = [h['pauta'] for h in hechos if 'pauta' in h]
-        faltantes = []
-        if not esquemas:
-            faltantes.append("plan de entrenamiento")
-        if not pautas_nut:
-            faltantes.append("pauta nutricional")
-
-        if faltantes:
-            st.warning(
-                f"⚠️ **Plan incompleto:** el motor no tiene reglas para generar {' ni '.join(faltantes)} "
-                "con este perfil. Revisá los datos ingresados o consultá a un profesional."
-            )
-        else:
-            st.success("✅ Plan Generado con Éxito")
-
-        rutina = rutina_desde_hechos(hechos, dias, experiencia)
-        usuario = dict(edad=edad, sexo=sexo, peso=peso, altura=altura, actividad=actividad,
-                       experiencia=experiencia, objetivo=objetivo, dias=dias, sueno=sueno, estres=estres,
-                       autorizado=autorizado)
-        pdf = generar_pdf(plan_desde_hechos(usuario, hechos, metabolismo, rutina, date.today().strftime('%d/%m/%Y')))
-        # on_click="ignore": descargar no vuelve a ejecutar la app, así el plan sigue en pantalla
-        st.download_button("📄 Descargar plan en PDF", data=pdf, file_name="plan-entrenamiento-nutricion.pdf",
-                           mime="application/pdf", on_click="ignore")
-        
-        cuidados = [h['texto'] for h in hechos if h.get('tema') == 'salud']
-        if cuidados:
-            st.subheader("❤️‍🩹 Cuidados para tu salud")
-            for texto in cuidados:
-                st.warning(texto)
-
-        col1, col2 = st.columns(2)
-        
-        with col1:
-            st.subheader("📊 Pauta Nutricional & Metabólica")
-            st.metric("Calorías Objetivo", f"{metabolismo['calorias_target']} kcal")
-            
-            c1, c2, c3 = st.columns(3)
-            c1.metric("Proteínas", f"{metabolismo['proteinas_g']} g")
-            c2.metric("Carbohidratos", f"{metabolismo['carbos_g']} g")
-            c3.metric("Grasas", f"{metabolismo['grasas_g']} g")
-            
-            for nota in metabolismo['notas']:
-                st.caption(f"ℹ️ {nota}")
-
-            if pautas_nut:
-                st.markdown("**Indicaciones Nutricionales Especiales:**")
-                for p in pautas_nut:
-                    st.write(f"- {p}")
-
-        with col2:
-            st.subheader("🏋️‍♂️ Plan de Entrenamiento")
-            if esquemas:
-                e = esquemas[0]
-                st.write(f"**Esquema:** {e['esquema']}")
-                st.write(f"**Volumen:** {e['series_por_grupo']} | {e['repeticiones']}")
-                st.write(f"**Descanso:** {e['descanso']}")
-            
-            reemplazos = [h for h in hechos if 'ejercicio_excluido' in h]
-            if reemplazos:
-                st.markdown("**🚫 Adaptaciones Biomecánicas (Exclusiones):**")
-                for r in reemplazos:
-                    st.write(f"- ~~{r['ejercicio_excluido']}~~ ➡️ **Reemplazo:** {r['ejercicio_reemplazo']}")
-
-        recomendaciones = [h['texto'] for h in hechos if type(h).__name__ == 'Recomendacion' and h.get('tema') != 'salud']
-        if recomendaciones:
-            st.markdown("---")
-            st.subheader("😴 Descanso y recuperación")
-            for texto in recomendaciones:
-                st.info(texto)
-
-        # Rutina concreta de cada día, armada con el catálogo de ejercicios
-        if rutina:
-            st.markdown("---")
-            st.subheader("📅 Rutina semanal")
-            st.caption("Ejercicios elegidos según el esquema, tu experiencia y tus restricciones. "
-                       "Si una lesión obliga a cambiar un ejercicio, la columna Adaptación dice cuál reemplaza y por qué.")
-            for nota in rutina['notas']:
-                st.info(nota)
-            pestanias = st.tabs([s['titulo'] for s in rutina['sesiones']])
-            for pestania, sesion in zip(pestanias, rutina['sesiones']):
-                with pestania:
-                    # Series y descanso son iguales en todo el día: van una vez arriba y la tabla
-                    # queda con tres columnas, legible también en el celular.
-                    primero = sesion['ejercicios'][0]
-                    st.markdown(f"**{primero['series']} por ejercicio** · descanso de {primero['descanso']}")
-                    columnas = ['ejercicio', 'repeticiones']
-                    if any(e['nota'] for e in sesion['ejercicios']):
-                        columnas.append('nota')
-                    tabla = pd.DataFrame(sesion['ejercicios'])[columnas].rename(columns={
-                        'ejercicio': 'Ejercicio', 'repeticiones': 'Repeticiones', 'nota': 'Adaptación',
-                    })
-                    tabla.index = range(1, len(tabla) + 1)
-                    st.table(tabla)
-
-        # 4. Explicar el plan: cadena de reglas y qué haría falta para otro esquema
-        mostrar_razonamiento(engine, hechos)
-        if esquemas:
-            mostrar_otros_esquemas(perfil, salud, autorizado)
+        mostrar_plan(plan, generado['pdf'])
+        mostrar_comparacion(plan, del_plan)
+        mostrar_razonamiento(plan)
+        mostrar_otros_esquemas(generado['otros'])
