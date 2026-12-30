@@ -86,7 +86,7 @@ PLATOS = {
                 Plato('Avena con {1}, banana y pasta de maní', "Cociná la avena 5 minutos y sumá la banana en rodajas y el maní. Si lleva huevo, va aparte.", [
                     (('avena',), 60, 30, 150), (('leche', 'bebida_soja'), 300, 200, 500),
                     (('banana',), 120, 60, 240), (('mani',), 15, 5, 40), (('huevo',), 50, 0, 100)]),
-                Plato('Galletas de arroz con pasta de maní y banana', "Untá las galletas y sumá la banana en rodajas. Acompañá con la bebida; el huevo va aparte.", [
+                Plato('Galletas de arroz con pasta de maní y banana', "Untá las galletas y sumá la banana en rodajas. Acompañá con la bebida; si lleva huevo, va aparte.", [
                     (('galletas_arroz',), 54, 27, 126), (('leche', 'bebida_soja'), 300, 200, 500),
                     (('banana',), 120, 60, 240), (('mani',), 15, 5, 40), (('huevo',), 50, 0, 100)]),
             ],
