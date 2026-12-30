@@ -310,12 +310,12 @@ class MotorFitnessNutricion(MotorExplicable):
     # =========================================================================
     @Rule(EstrategiaNutricional(enfoque='deficit_hipocalorico'), RestriccionNutricional(tipo='vegetarianismo'), NOT(AlertaSeguridad()), salience=50)
     def r19_pres_nut_deficit_veg(self):
-        self.declare(PrescripcionNutricional(pauta="Déficit calórico vegetariano: Priorizar tofu, tempeh, legumbres, proteína aislada y fibras para saciedad con bajo aporte graso."))
+        self.declare(PrescripcionNutricional(pauta="Déficit calórico vegetariano: Priorizar tofu, tempeh, legumbres, proteína aislada y fibras para saciedad con bajo aporte graso; controlar vitamina B12 y hierro."))
         self.declare(Justificacion(regla="R19", motivo="Ajuste de fuentes proteicas vegetales concentradas para lograr déficit sin perder masa magra."))
 
     @Rule(EstrategiaNutricional(enfoque='superavit_hipercalorico'), RestriccionNutricional(tipo='celiaquia'), NOT(AlertaSeguridad()), salience=50)
     def r20_pres_nut_sup_cel(self):
-        self.declare(PrescripcionNutricional(pauta="Superávit sin TACC: Aumentar carbohidratos mediante arroz, quinoa, batata y harina de maíz; evitar avena no certificada."))
+        self.declare(PrescripcionNutricional(pauta="Superávit sin TACC: Aumentar carbohidratos mediante arroz, quinoa, batata y harina de maíz; elegir productos certificados y evitar trigo, avena no certificada, cebada y centeno."))
         self.declare(Justificacion(regla="R20", motivo="Selección de carbohidratos calóricamente densos libres de gluten para superávit."))
 
     @Rule(EstrategiaNutricional(enfoque='deficit_hipocalorico'), NOT(RestriccionNutricional(tipo='vegetarianismo')), NOT(AlertaSeguridad()), salience=50)

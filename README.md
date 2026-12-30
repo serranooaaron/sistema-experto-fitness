@@ -99,8 +99,8 @@ El sistema cuenta con más de 20 reglas organizadas en 3 niveles de encadenamien
 | **R16** | Prescripción | Esquema Push/Pull/Legs | 4-5 series, 6-10 reps, descanso 120s. |
 | **R17** | Adaptación | Restricción axial | Excluye Sentadilla/Peso Muerto -> Reemplaza por Prensa/Hip Thrust. |
 | **R18** | Adaptación | Restricción overhead | Excluye Press Militar/Jalón -> Reemplaza por Press Neutro/Elevaciones. |
-| **R19** | Pauta Nutricional | Déficit + Vegetarianismo | Pauta hiperproteica vegetal baja en grasas. |
-| **R20** | Pauta Nutricional | Superávit + Celiaquía | Pauta sin TACC rica en carbohidratos densos (arroz, batata). |
+| **R19** | Pauta Nutricional | Déficit + Vegetarianismo | Pauta hiperproteica vegetal baja en grasas, con control de B12 y hierro. |
+| **R20** | Pauta Nutricional | Superávit + Celiaquía | Pauta sin TACC rica en carbohidratos densos (arroz, batata), con productos certificados. |
 | **R21** | Pauta Nutricional | Déficit + No vegetariano | Pauta estándar para saciedad y retención de masa magra. |
 | **R22** | Pauta Nutricional | Superávit + No celíaco | Pauta estándar para maximizar rendimiento y síntesis muscular. |
 | **R23** | Pauta Nutricional | Mantenimiento | Pauta normocalórica para sostener rendimiento y masa actual. |
