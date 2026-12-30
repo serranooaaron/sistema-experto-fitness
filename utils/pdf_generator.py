@@ -1,6 +1,6 @@
 # utils/pdf_generator.py
-# Genera el plan en PDF con reportlab: perfil, pauta nutricional, plan de entrenamiento,
-# rutina semanal y la traza de reglas que justifican cada decisión del motor.
+# Genera el plan en PDF con reportlab: perfil, pauta nutricional, plan de entrenamiento, rutina semanal,
+# planilla para anotar los pesos, comparación con otro escenario y el razonamiento del motor paso a paso.
 #
 # Recibe el plan como datos simples (diccionarios y listas), no los hechos de experta,
 # así el PDF se puede generar y probar sin correr el motor.
@@ -49,6 +49,26 @@ def _estilos():
 
 def _p(texto, estilo):
     return Paragraph(escape(str(texto)), estilo)
+
+
+def _paso(numero, paso, estilo):
+    """Un paso del razonamiento: en qué se apoyó, qué concluyó y con qué regla."""
+    apoyo, conclusion = ' + '.join(paso['apoyo']), ' · '.join(paso['conclusion'])
+    return Paragraph(f"{numero}. {escape(apoyo)}. <b>Conclusión: {escape(conclusion)}</b> ({escape(paso['regla'])})",
+                     estilo)
+
+
+def _planilla(sesion, semanas, ancho, e):
+    """Tabla con una celda vacía por ejercicio y semana, para completar a mano."""
+    filas = [['Ejercicio', *(f'S{n}' for n in range(1, semanas + 1))]]
+    filas += [[x['ejercicio'], *[''] * semanas] for x in sesion['ejercicios']]
+    tabla = _tabla(filas, [ancho * 0.34] + [ancho * 0.66 / semanas] * semanas, e)
+    tabla.setStyle(TableStyle([
+        ('LINEAFTER', (0, 0), (-1, -1), 0.5, LINEA),
+        ('TOPPADDING', (0, 1), (-1, -1), 6),
+        ('BOTTOMPADDING', (0, 1), (-1, -1), 6),
+    ]))
+    return tabla
 
 
 def _tabla(filas, anchos, e):
@@ -112,8 +132,12 @@ def plan_desde_hechos(usuario, hechos, metabolismo, rutina, fecha):
     }
 
 
-def generar_pdf(plan):
+def generar_pdf(plan, otros=(), comparacion=None):
     """Devuelve el PDF del plan como bytes.
+
+    otros: lista de (esquema, qué tendría que cambiar para recibirlo).
+    comparacion: dict con columnas (nombre de cada plan), y cambian, iguales y detalles
+        de engine/comparacion.py.
 
     plan: dict con
         perfil:       lista de (dato, valor) del usuario
@@ -128,6 +152,7 @@ def generar_pdf(plan):
         progresion:   resultado de armar_progresion (opcional)
         menu:         resultado de armar_menu, con el resumen de cada opción (opcional)
         traza:        lista de (regla, motivo)
+        explicacion:  cadenas de reglas de cada conclusión (opcional)
         fecha:        texto con la fecha de generación
     """
     e = _estilos()
@@ -252,10 +277,62 @@ def generar_pdf(plan):
             h.append(_p(f"• {texto}", e['texto']))
             h.append(Spacer(1, 1.5 * mm))
 
+    # Planilla para completar a mano
+    if progresion and rutina:
+        h.append(CondPageBreak(75 * mm))
+        h.append(_p('Planilla de seguimiento', e['seccion']))
+        h.append(_p('Anotá en cada semana (S1, S2…) el peso que usaste, o las repeticiones si el ejercicio va sin peso. '
+                    'La última semana es la de descarga.', e['nota']))
+        for sesion in rutina['sesiones']:
+            h.append(KeepTogether([
+                _p(sesion['titulo'], e['subseccion']),
+                _planilla(sesion, len(progresion['semanas']), ancho, e),
+            ]))
+
+    # Comparación con otro escenario
+    if comparacion:
+        h.append(CondPageBreak(45 * mm))
+        h.append(_p('Comparación con otro escenario', e['seccion']))
+        if comparacion['cambian']:
+            h.append(_p('Qué cambiaría si modificás un solo dato. El resto del documento sigue siendo tu plan.', e['nota']))
+            h.append(Spacer(1, 1.5 * mm))
+            h.append(_tabla([['Dato', *comparacion['columnas']], *comparacion['cambian']], [ancho / 3] * 3, e))
+            if comparacion['iguales']:
+                h.append(Spacer(1, 1.5 * mm))
+                h.append(_p(f"Queda igual: {', '.join(comparacion['iguales']).lower()}.", e['nota']))
+        else:
+            h.append(_p(f"{' · '.join(comparacion['columnas'])}. Con ese cambio, el entrenamiento y las calorías "
+                        "quedan iguales.", e['texto']))
+        for titulo, textos in comparacion['detalles']:
+            h.append(CondPageBreak(20 * mm))
+            h.append(_p(titulo, e['subseccion']))
+            for texto in textos:
+                h.append(_p(f"• {texto}", e['texto']))
+
+    # Razonamiento
+    if plan.get('explicacion'):
+        h.append(CondPageBreak(45 * mm))
+        h.append(_p('Cómo razonó el sistema', e['seccion']))
+        h.append(_p('Cada paso muestra en qué se apoyó el motor, qué concluyó y con qué regla. Una conclusión puede ser '
+                    'el punto de partida del paso siguiente.', e['nota']))
+        for grupo in plan['explicacion']:
+            h.append(CondPageBreak(25 * mm))
+            h.append(_p(grupo['titulo'], e['subseccion']))
+            for i, paso in enumerate(grupo['pasos'], start=1):
+                h.append(KeepTogether([_paso(i, paso, e['texto']), _p(paso['motivo'], e['nota'])]))
+
+    if otros:
+        h.append(CondPageBreak(45 * mm))
+        h.append(_p('Por qué no otro esquema', e['seccion']))
+        h.append(_p('Con el resto de tus datos igual, esto es lo mínimo que tendría que cambiar para recibir cada uno. '
+                    'No es una meta: muestra qué mira el motor para decidir.', e['nota']))
+        for esquema, texto in otros:
+            h.append(Paragraph(f"• <b>{escape(esquema)}:</b> {escape(texto)}", e['texto']))
+
     # Traza
     h.append(CondPageBreak(45 * mm))  # que el título no quede solo al pie de la página
     h.append(_p('Traza de inferencia', e['seccion']))
-    h.append(_p('Reglas que se dispararon y justifican cada recomendación.', e['nota']))
+    h.append(_p('Todas las reglas que se dispararon, en orden.', e['nota']))
     h.append(Spacer(1, 1.5 * mm))
     h.append(_tabla([['Regla', 'Motivo']] + [list(t) for t in plan['traza']],
                     [ancho * 0.12, ancho * 0.88], e))

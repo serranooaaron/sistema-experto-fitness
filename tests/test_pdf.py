@@ -6,6 +6,8 @@ import unittest
 import zlib
 
 from engine.calculations import calcular_metabolismo, objetivo_calorico
+from engine.comparacion import comparar, detalles
+from engine.plan import armar_plan
 from engine.routine import rutina_desde_hechos
 from tests.test_motor import PERFIL_BASE, inferir
 from utils.helpers import numero_es_ar
@@ -145,6 +147,70 @@ class TestPdf(unittest.TestCase):
         for dia in range(1, 7):
             self.assertIn(f'Día {dia} · ', texto)
         self.assertIn(f'Página {paginas(contenido)}', texto)
+
+
+class TestSeccionesDelPlanCompleto(unittest.TestCase):
+
+    def setUp(self):
+        self.perfil = {**PERFIL_BASE, 'experiencia': 'intermedio', 'dias_disponibles': 4, 'objetivo': 'hipertrofia'}
+        self.plan = armar_plan(self.perfil, salud=['dolor_lumbar'], fecha=FECHA)
+
+    def comparacion(self, **cambios):
+        diferencias = comparar(self.plan, armar_plan({**self.perfil, **cambios}, salud=['dolor_lumbar']))
+        return {**diferencias, 'columnas': ['Tu plan: Hipertrofia', 'Con: otro'], 'detalles': detalles(diferencias)}
+
+    def sin_espacios(self, *args):
+        return texto_del_pdf(generar_pdf(*args)).replace(' ', '')
+
+    def test_muestra_cada_paso_del_razonamiento(self):
+        texto = self.sin_espacios(self.plan)
+        self.assertIn('Cómorazonóelsistema', texto)
+        for grupo in self.plan['explicacion']:
+            self.assertIn(grupo['titulo'].replace(' ', ''), texto)
+            for paso in grupo['pasos']:
+                for parte in [*paso['apoyo'], *paso['conclusion'], paso['motivo'], f"({paso['regla']})"]:
+                    self.assertIn(parte.replace(' ', ''), texto)
+
+    def test_la_planilla_tiene_una_columna_por_semana_y_todos_los_dias(self):
+        texto = texto_del_pdf(generar_pdf(self.plan))
+        planilla = texto[texto.index('Planilla de seguimiento'):texto.index('Cómo razonó')]
+        semanas = len(self.plan['progresion']['semanas'])
+        self.assertIn(f' S{semanas} ', planilla)
+        self.assertNotIn(f' S{semanas + 1} ', planilla)
+        for sesion in self.plan['rutina']['sesiones']:
+            self.assertIn(sesion['titulo'], planilla)
+
+    def test_la_comparacion_aparece_solo_si_se_pide(self):
+        self.assertNotIn('Comparaciónconotroescenario', self.sin_espacios(self.plan))
+        comparacion = self.comparacion(objetivo='perdidagrasa')
+        texto = self.sin_espacios(self.plan, (), comparacion)
+        self.assertIn('Comparaciónconotroescenario', texto)
+        self.assertTrue(comparacion['cambian'] and comparacion['detalles'])
+        for fila in comparacion['cambian']:
+            for valor in fila:
+                self.assertIn(valor.replace(' ', ''), texto)
+        for titulo, textos in comparacion['detalles']:
+            for parte in [titulo, *textos]:
+                self.assertIn(parte.replace(' ', ''), texto)
+
+    def test_una_comparacion_sin_cambios_lo_dice(self):
+        comparacion = {**self.comparacion(), 'cambian': []}
+        self.assertIn('quedaniguales', self.sin_espacios(self.plan, (), comparacion))
+
+    def test_incluye_por_que_no_otro_esquema(self):
+        self.assertNotIn('Porquénootroesquema', self.sin_espacios(self.plan))
+        texto = self.sin_espacios(self.plan, [('Push / Pull / Legs', 'nivel avanzado.')])
+        self.assertIn('Porquénootroesquema', texto)
+        self.assertIn('Push/Pull/Legs:nivelavanzado.', texto)
+
+    def test_los_textos_nuevos_se_pueden_escribir_con_la_letra_del_pdf(self):
+        # Helvetica no tiene todos los símbolos (por ejemplo, la flecha que usa la app)
+        for objetivo in ('perdidagrasa', 'hipertrofia', 'fuerza', 'mantenimiento'):
+            plan = armar_plan({**self.perfil, 'objetivo': objetivo, 'sueno': 5, 'estres': 'alto'},
+                              salud=['molestia_hombro', 'hipertension'], nutricion=['veganismo'], autorizado=True)
+            for grupo in plan['explicacion']:
+                for paso in grupo['pasos']:
+                    ' '.join([*paso['apoyo'], *paso['conclusion'], paso['motivo']]).encode('cp1252')
 
 
 if __name__ == '__main__':
