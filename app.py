@@ -12,6 +12,8 @@ descartar_modulos_viejos()  # tiene que ir antes de importar engine y utils
 
 from engine.alternativas import otros_esquemas
 from engine.comparacion import comparar, detalles
+from engine.consultas import LARGO_MAXIMO, responder, sugerencias
+from engine.explicacion import texto_de_pasos
 from engine.plan import armar_plan
 from engine.routine import enumerar
 from engine.rules import CONDICIONES_CON_AUTORIZACION
@@ -27,6 +29,9 @@ ESCENARIOS = {
     'actividad': ('Actividad diaria', ['sedentario', 'ligero', 'moderado', 'fuerte'], str.capitalize),
     'experiencia': ('Experiencia', ['principiante', 'intermedio', 'avanzado'], str.capitalize),
 }
+
+
+CONSULTAS_VISIBLES = 5  # las últimas preguntas que quedan en pantalla
 
 
 def lista(textos):
@@ -214,6 +219,35 @@ def mostrar_comparacion(plan, entradas, otros):
                        file_name="plan-con-comparacion.pdf", mime="application/pdf", on_click="ignore")
 
 
+@st.fragment  # una pregunta actualiza solo esta sección, no toda la página
+def mostrar_consultas(generado):
+    """Preguntas escritas sobre el plan. Las respuestas salen de engine/consultas.py, no de un modelo generativo."""
+    plan, entradas = generado['plan'], generado['entradas']
+    historial = generado.setdefault('consultas', [])
+
+    def preguntar(clave):
+        pregunta = (st.session_state[clave] or '').strip()
+        if clave == 'sugerencia':
+            st.session_state[clave] = None  # queda libre para volver a tocarla
+        if pregunta:
+            historial.append((pregunta, responder(pregunta, plan, entradas, generado['otros'])))
+
+    st.markdown("---")
+    st.subheader("💬 Preguntale a tu plan")
+    st.caption("Responde con las reglas del sistema y los datos de tu plan. No es una inteligencia artificial que redacta: "
+               "si no sabe algo, te lo dice. Tus preguntas no se guardan.")
+    for pregunta, respuesta in historial[-CONSULTAS_VISIBLES:]:
+        with st.chat_message("user", avatar="🙋"):
+            st.text(pregunta)
+        with st.chat_message("assistant", avatar="🏋️"):
+            st.markdown(respuesta['texto'])
+            if respuesta['reglas']:
+                st.caption(f"Reglas: {enumerar(respuesta['reglas'])}")
+    st.pills("Preguntas de ejemplo", sugerencias(plan), key="sugerencia", on_change=preguntar, args=("sugerencia",))
+    with st.container():  # dentro de un contenedor queda en su lugar; suelto se pega al pie de la página
+        st.chat_input("Escribí tu pregunta", key="pregunta", max_chars=LARGO_MAXIMO, on_submit=preguntar, args=("pregunta",))
+
+
 def mostrar_razonamiento(plan):
     """Cadena de cada conclusión y tabla con las reglas que se dispararon (RF-05 / Criterio 3)."""
     st.markdown("---")
@@ -222,10 +256,7 @@ def mostrar_razonamiento(plan):
                "Una conclusión puede ser el punto de partida del paso siguiente.")
     for numero, grupo in enumerate(plan['explicacion']):
         with st.expander(f"**{grupo['titulo']}**", expanded=numero == 0):
-            st.markdown("\n".join(
-                f"{i}. {' + '.join(paso['apoyo'])} → **{' · '.join(paso['conclusion'])}** ({paso['regla']})  \n"
-                f"   {paso['motivo']}"
-                for i, paso in enumerate(grupo['pasos'], start=1)))
+            st.markdown(texto_de_pasos(grupo['pasos']))
     with st.expander("Traza completa: todas las reglas que se dispararon"):
         st.table(pd.DataFrame(plan['traza'], columns=['regla', 'motivo']))
 
@@ -353,6 +384,7 @@ if generado:
         mostrar_bloqueo(plan)
     else:
         mostrar_plan(plan, generado['pdf'])
+        mostrar_consultas(generado)
         mostrar_comparacion(plan, del_plan, generado['otros'])
         mostrar_razonamiento(plan)
         mostrar_otros_esquemas(generado['otros'])

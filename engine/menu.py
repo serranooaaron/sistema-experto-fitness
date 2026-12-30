@@ -93,7 +93,8 @@ def _sumar(porciones, nutriente):
     return sum(getattr(a, nutriente) * p * a.paso / 100 for a, p in porciones)
 
 
-def _porcion(alimento, pasos):
+def medida_casera(alimento, pasos):
+    """Una porción escrita como se sirve: '2 rebanadas (60 g)', '150 g', '200 ml'."""
     gramos = pasos * alimento.paso
     if alimento.medida in (None, 'ml'):
         return f"{gramos} {alimento.medida or 'g'}"
@@ -127,7 +128,8 @@ def _opcion(titulo, platos_del_dia, prohibido, objetivo):
             'preparacion': preparacion,
             'calorias': round(_sumar(propios, 'kcal')),
             'proteinas': round(_sumar(propios, 'proteinas')),
-            'alimentos': [(a.nombre, _porcion(a, p)) for a, p in propios],
+            'alimentos': [(a.nombre, medida_casera(a, p)) for a, p in propios],
+            'gramos': {a.nombre: p * a.paso for a, p in propios},
         })
 
     dia = [(a, p) for _, a, p in todos]
@@ -158,7 +160,7 @@ def armar_menu(metabolismo, tipos=(), indicaciones=()):
         enfoque:    por qué se eligieron estos platos
         notas:      avisos que acompañan a todas las opciones
         opciones:   lista de {'titulo', 'comidas', 'totales', 'notas'}; cada comida lleva nombre, plato,
-                    preparacion, calorias, proteinas y alimentos: [(alimento, porción)]
+                    preparacion, calorias, proteinas, alimentos: [(alimento, porción)] y gramos: {alimento: gramos}
     """
     derivaciones = [i['texto'] for i in indicaciones if i['accion'] == 'derivar']
     if derivaciones:

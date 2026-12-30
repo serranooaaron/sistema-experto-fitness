@@ -176,6 +176,14 @@ def _cadena(disparos, objetivos):
     return cadena
 
 
+def texto_de_pasos(pasos):
+    """La cadena como lista numerada en Markdown (la usan la sección de razonamiento y las consultas)."""
+    return "\n".join(
+        f"{i}. {' + '.join(paso['apoyo'])} → **{' · '.join(paso['conclusion'])}** ({paso['regla']})  \n"
+        f"   {paso['motivo']}"
+        for i, paso in enumerate(pasos, start=1))
+
+
 def explicar(motor):
     """Después de correr el motor: lista de {'titulo', 'pasos'}, una por cada parte del plan que tenga conclusiones."""
     hechos = list(motor.facts.values())

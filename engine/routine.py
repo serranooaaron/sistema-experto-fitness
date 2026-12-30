@@ -34,7 +34,7 @@ def _marcado(ejercicio, marca):
     return marca in ejercicio.get('marcas', ())
 
 
-def _permitido(ejercicio, restricciones):
+def permitido(ejercicio, restricciones):
     return not any(_marcado(ejercicio, marca) for marca in restricciones)
 
 
@@ -43,21 +43,21 @@ def enumerar(partes):
     return partes[0] if len(partes) == 1 else ', '.join(partes[:-1]) + ' y ' + partes[-1]
 
 
-def _al_alcance(ejercicio, experiencia):
+def al_alcance(ejercicio, experiencia):
     return NIVELES.index(ejercicio.get('nivel', 'principiante')) <= NIVELES.index(experiencia)
 
 
 def _elegir(patron, variante, restricciones, usados, experiencia):
     """Devuelve (ejercicio elegido, ejercicio reemplazado o None, motivo o None)."""
-    opciones = [e for e in EJERCICIOS[patron] if _al_alcance(e, experiencia)]
+    opciones = [e for e in EJERCICIOS[patron] if al_alcance(e, experiencia)]
     preferido = opciones[variante % len(opciones)]
-    if _permitido(preferido, restricciones) and preferido['nombre'] not in usados:
+    if permitido(preferido, restricciones) and preferido['nombre'] not in usados:
         return preferido, None, None
 
     for paso in range(len(opciones)):
         candidato = opciones[(variante + paso) % len(opciones)]
-        if _permitido(candidato, restricciones) and candidato['nombre'] not in usados:
-            if _permitido(preferido, restricciones):
+        if permitido(candidato, restricciones) and candidato['nombre'] not in usados:
+            if permitido(preferido, restricciones):
                 return candidato, None, None  # solo se evitó repetir dentro de la sesión
             motivos = [MOTIVOS[m] for m in restricciones if _marcado(preferido, m)]
             return candidato, preferido, 'restricción ' + enumerar(motivos)
@@ -72,14 +72,17 @@ def armar_rutina(tipo_esquema, dias_disponibles, prescripcion, restricciones=(),
     prescripcion: dict con series_por_grupo, repeticiones y descanso.
     restricciones: marcas a excluir del catálogo (ver MARCAS en data/exercises_db.py).
     experiencia: deja afuera los ejercicios que piden más nivel.
+    Devuelve un dict con sesiones, notas y las restricciones que se aplicaron.
     """
     rotacion, tope = ROTACIONES[tipo_esquema]
     dias = min(dias_disponibles, tope)
     notas = []
     if dias_disponibles > tope:
+        libres = dias_disponibles - tope
         notas.append(
-            f"Con el esquema {tipo_esquema} se entrenan {tope} días: los otros "
-            f"{dias_disponibles - tope} conviene usarlos para caminar o hacer movilidad."
+            f"Con el esquema {tipo_esquema} se entrenan {tope} días: "
+            + ("el otro conviene usarlo" if libres == 1 else f"los otros {libres} conviene usarlos")
+            + " para caminar o hacer movilidad."
         )
 
     veces_sesion = Counter()
@@ -107,7 +110,7 @@ def armar_rutina(tipo_esquema, dias_disponibles, prescripcion, restricciones=(),
             })
         sesiones.append({'titulo': f"Día {numero + 1} · {nombre}", 'ejercicios': ejercicios})
 
-    return {'sesiones': sesiones, 'notas': notas}
+    return {'sesiones': sesiones, 'notas': notas, 'restricciones': list(restricciones)}
 
 
 def rutina_desde_hechos(hechos, dias_disponibles, experiencia):
