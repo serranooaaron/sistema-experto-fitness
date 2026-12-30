@@ -93,7 +93,7 @@ class TestComparacion(unittest.TestCase):
                                                       [2, 6], [4.0, 10.0])]
         for a, b in itertools.combinations(planes, 2):
             c = comparar(a, b)
-            self.assertEqual(len(c['cambian']) + len(c['iguales']), 11)
+            self.assertEqual(len(c['cambian']) + len(c['iguales']), 12)
 
 
 class TestPantalla(unittest.TestCase):

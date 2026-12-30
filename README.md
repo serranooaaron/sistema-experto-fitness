@@ -118,6 +118,11 @@ El sistema cuenta con más de 20 reglas organizadas en 3 niveles de encadenamien
 | **R46** | Menú | Diabetes, enfermedad cardíaca u otra enfermedad crónica, con autorización | No se muestra un menú: deriva a un nutricionista. |
 | **R47** | Menú | Presión alta, con autorización | Aviso: cocinar sin agregar sal. |
 | **R48** | Menú | Celiaquía | Aviso: productos envasados con logo sin TACC o sin gluten. |
+| **R49** | Progresión | Condición controlada | Ciclo de 4 semanas, siempre con 3 repeticiones en reserva. |
+| **R50** | Progresión | Fatiga acumulada, si no se aplicó R49 | Ciclo de 4 semanas, siempre con 3 repeticiones en reserva. |
+| **R51** | Progresión | Principiante, si no se aplicó ninguna anterior | Ciclo de 6 semanas, con aumentos graduales. |
+| **R52** | Progresión | Intermedio o avanzado, si no se aplicó ninguna anterior | Ciclo de 5 semanas. |
+| **R53** | Progresión | Restricción lumbar, de hombro, de rodilla o de muñeca | El peso sube como mucho un 5 %, siempre con 3 repeticiones en reserva. |
 | **R35** | Recomendación | Sueño < 7 h | Dormir de 7 a 9 horas y hábitos de higiene del sueño. |
 | **R36** | Recomendación | Estrés alto | Actividad de baja intensidad, entrenar lejos del fallo y no sumar volumen. |
 
@@ -128,6 +133,16 @@ Con el esquema, la prescripción y las restricciones que infiere el motor, `engi
 * **Días:** cada esquema alterna sus sesiones (Fullbody A/B, Torso/Pierna, Push/Pull/Legs) hasta los días disponibles, con un tope de 3, 4 y 6 días respectivamente. Si sobran días, la app sugiere usarlos para caminar o hacer movilidad.
 * **Reemplazos:** con restricción lumbar (R05), de hombro (R06), de rodilla (R26) o de muñeca (R27), cada ejercicio excluido se cambia por el siguiente permitido del mismo patrón, y la tabla del día dice cuál reemplaza y por qué.
 * **Variedad:** cuando una sesión se repite en la semana usa otras variantes del mismo patrón, y nunca repite un ejercicio dentro del mismo día.
+
+## Progresión del ciclo
+El motor decide cuántas semanas dura el ciclo (R49 a R53) y `engine/progresion.py` arma la tabla: qué series y repeticiones buscar cada semana, cuántas repeticiones dejar en reserva y una última semana de descarga. Debajo, la app y el PDF explican cuándo subir el peso.
+
+En qué se basa:
+* **Cuándo y cuánto subir el peso:** entre 2 y 10 %, al superar por 1 o 2 repeticiones el objetivo en dos sesiones seguidas, con aumentos menores en músculos chicos ([ACSM, 2009](https://pubmed.ncbi.nlm.nih.gov/19204579/)).
+* **Descarga:** suele hacerse cada 4 a 6 semanas, durante unos 7 días, con menos volumen y más lejos del fallo ([Bell y otros, 2023](https://pmc.ncbi.nlm.nih.gov/articles/PMC10511399/), un consenso de entrenadores expertos).
+* **No llegar al fallo:** no es obligatorio para progresar ([ACSM, 2026](https://pmc.ncbi.nlm.nih.gov/articles/PMC12965823/)).
+
+Son criterio del proyecto, dentro de esos rangos: la duración según el perfil, el reparto de las repeticiones entre semanas, las repeticiones en reserva de cada semana, el tope de 5 % con una condición de salud, una lesión o fatiga y bajar las series a la mitad en la descarga.
 
 ## Controles de salud
 La app no genera ningún plan hasta que se responde el cuestionario de salud. Los temas siguen las preguntas generales del [PAR-Q+](https://studenthealth.uconn.edu/wp-content/uploads/sites/1709/2020/07/PARQplus_2015.pdf), un cuestionario de aptitud para la actividad física. Las respuestas se usan solo para armar el plan y no se guardan. Según el caso, el motor:

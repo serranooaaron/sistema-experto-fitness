@@ -14,6 +14,7 @@ from reportlab.lib.pagesizes import A4
 from reportlab.lib.styles import ParagraphStyle, getSampleStyleSheet
 from reportlab.lib.units import mm
 from reportlab.platypus import (
+    CondPageBreak,
     KeepTogether, Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle,
 )
 
@@ -124,6 +125,7 @@ def generar_pdf(plan):
         rutina:       resultado de armar_rutina, o None
         cuidados:     lista de textos por condiciones de salud (opcional)
         recomendaciones: lista de textos de descanso (opcional)
+        progresion:   resultado de armar_progresion (opcional)
         menu:         resultado de armar_menu con su resumen (opcional)
         traza:        lista de (regla, motivo)
         fecha:        texto con la fecha de generación
@@ -220,6 +222,22 @@ def generar_pdf(plan):
                 _tabla(filas, [ancho * 0.06, ancho * 0.36, ancho * 0.22, ancho * 0.36], e),
             ]))
 
+    # Progresión
+    progresion = plan.get('progresion')
+    if progresion:
+        filas = [['Semana', 'Series', 'Repeticiones', 'En reserva']]
+        filas += [[s['semana'], s['series'], s['repeticiones'], s['reserva']] for s in progresion['semanas']]
+        h.append(KeepTogether([
+            _p('Progresión del ciclo', e['seccion']),
+            _p('Qué buscar cada semana en los ejercicios con peso. «En reserva» son las repeticiones que todavía '
+               'podrías hacer al terminar la serie.', e['nota']),
+            Spacer(1, 1.5 * mm),
+            _tabla(filas, [ancho / 4] * 4, e),
+        ]))
+        for i, paso in enumerate(progresion['pasos'], start=1):
+            h.append(Spacer(1, 1.5 * mm))
+            h.append(_p(f"{i}. {paso}", e['texto']))
+
     # Descanso
     if plan.get('recomendaciones'):
         h.append(_p('Descanso y recuperación', e['seccion']))
@@ -228,6 +246,7 @@ def generar_pdf(plan):
             h.append(Spacer(1, 1.5 * mm))
 
     # Traza
+    h.append(CondPageBreak(45 * mm))  # que el título no quede solo al pie de la página
     h.append(_p('Traza de inferencia', e['seccion']))
     h.append(_p('Reglas que se dispararon y justifican cada recomendación.', e['nota']))
     h.append(Spacer(1, 1.5 * mm))

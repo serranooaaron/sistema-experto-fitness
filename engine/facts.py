@@ -61,4 +61,8 @@ class IndicacionMenu(Fact):
     """Qué hacer con el menú de ejemplo: accion='derivar' (no se muestra) o accion='avisar' (lo acompaña)"""
     pass
 
+class Progresion(Fact):
+    """Ciclo de varias semanas: semanas (con la de descarga incluida) y ritmo ('cuidado', 'gradual' o 'normal')"""
+    pass
+
 class Justificacion(Fact): pass
