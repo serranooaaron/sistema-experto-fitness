@@ -60,6 +60,8 @@ La app está publicada en [se-fitness.streamlit.app](https://se-fitness.streamli
 
 Cada cambio que entra a `main` se publica solo. Como el CI corre las pruebas en cada pull request, a `main` llega solo código probado.
 
+Al actualizar `main`, la app publicada toma el código nuevo sin reiniciarla: `recarga.py` comprueba en cada ejecución si cambiaron los archivos de `engine/` y `utils/` y, si es así, los vuelve a importar. Streamlit lo hace solo cuando hay alguien con la app abierta.
+
 ## Grilla de Reglas del Motor de Inferencia (Base de Conocimiento)
 El sistema cuenta con más de 20 reglas organizadas en 3 niveles de encadenamiento (Diagnóstico > Estrategia > Prescripción):
 
