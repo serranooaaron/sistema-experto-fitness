@@ -11,7 +11,7 @@ from engine.comparacion import comparar
 from engine.plan import armar_plan
 from engine.routine import enumerar
 from engine.rules import CONDICIONES_CON_AUTORIZACION
-from utils.helpers import OBJETIVOS, PREGUNTAS_SALUD, numero_es_ar
+from utils.helpers import AVISO_MENU, OBJETIVOS, PREGUNTAS_SALUD, numero_es_ar
 from utils.pdf_generator import generar_pdf
 
 # Datos que se pueden cambiar al comparar: nombre, valores posibles y cómo se muestran
@@ -88,6 +88,8 @@ def mostrar_plan(plan, pdf):
             st.markdown(lista(f"~~{excluido}~~ ➡️ **Reemplazo:** {reemplazo}"
                               for excluido, reemplazo in plan['exclusiones']))
 
+    mostrar_menu(plan['menu'])
+
     if plan['recomendaciones']:
         st.markdown("---")
         st.subheader("😴 Descanso y recuperación")
@@ -102,6 +104,24 @@ def mostrar_plan(plan, pdf):
         for nota in plan['rutina']['notas']:
             st.info(nota)
         mostrar_sesiones(plan['rutina'])
+
+
+def mostrar_menu(menu):
+    st.markdown("---")
+    st.subheader("🍽️ Menú de ejemplo")
+    if menu['derivacion']:
+        for texto in menu['derivacion']:
+            st.info(texto)
+        return
+    st.caption(AVISO_MENU)
+    for nota in menu['notas']:
+        st.info(nota)
+    # De a dos por fila: en el celular quedan en el orden del día
+    for i in range(0, len(menu['comidas']), 2):
+        for columna, comida in zip(st.columns(2), menu['comidas'][i:i + 2]):
+            columna.markdown(f"**{comida['nombre']}** · {comida['calorias']} kcal\n"
+                             + lista(f"{alimento}: **{porcion}**" for alimento, porcion in comida['alimentos']))
+    st.caption(menu['resumen'])
 
 
 def mostrar_sesiones(rutina):
@@ -203,7 +223,7 @@ with st.sidebar:
     st.header("📋 Perfil del Usuario")
     edad = st.number_input("Edad", min_value=18, max_value=80, value=25)
     sexo = st.selectbox("Sexo Biológico", ["Masculino", "Femenino"])
-    peso = st.number_input("Peso (kg)", min_value=40.0, max_value=200.0, value=70.0)
+    peso = st.number_input("Peso (kg)", min_value=40.0, max_value=200.0, value=70.0, step=0.5, format="%.1f")
     altura = st.number_input("Altura (cm)", min_value=120, max_value=220, value=170)
     
     actividad = st.selectbox(

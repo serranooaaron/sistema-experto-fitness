@@ -7,6 +7,7 @@ from .facts import (
     PerfilBiomecanico, EsquemaBase, EstrategiaNutricional,
     PrescripcionEntrenamiento, PrescripcionNutricional, AlertaSeguridad, Justificacion,
     FatigaAcumulada, VolumenAjustado, Recomendacion, AutorizacionMedica, BajoPeso, CondicionControlada,
+    IndicacionMenu,
 )
 from .explicacion import MotorExplicable
 
@@ -41,6 +42,13 @@ CONDICIONES_CON_AUTORIZACION = {
     'diabetes': "Diabetes: medí la glucosa antes y después de entrenar y tené a mano un carbohidrato de acción rápida. Revisá con tu médico las calorías y la medicación antes de empezar, sobre todo si el plan lleva déficit.",
     'lesion_lumbar_grave': "Lesión lumbar: respetá lo que te indicó tu médico o kinesiólogo. Frená y consultá si aparece dolor que baja por la pierna, hormigueo o pérdida de fuerza.",
     'otra_condicion': "Otra condición o tratamiento: mostrale este plan a quien te autorizó a entrenar y frená si los síntomas cambian o empeoran.",
+}
+
+# Con autorización reciben el plan, pero no un menú: en estos casos la alimentación es parte del tratamiento.
+CONDICIONES_SIN_MENU = {
+    'diabetes': "Con diabetes, la cantidad de carbohidratos y su horario dependen de tu tratamiento. Pedile el menú a un nutricionista.",
+    'enfermedad_cardiaca': "Con una enfermedad cardíaca puede haber límites propios de sal, líquidos o grasas. Pedile el menú a un nutricionista.",
+    'otra_condicion': "Algunas enfermedades y tratamientos cambian qué alimentos te convienen. Pedile el menú a un nutricionista.",
 }
 
 NOMBRES_SIN_AUTORIZACION = {
@@ -393,3 +401,19 @@ class MotorFitnessNutricion(MotorExplicable):
         self.declare(Recomendacion(texto="Con estrés alto conviene sumar actividad de baja intensidad (caminatas, movilidad, respiración), entrenar lejos del fallo y no agregar volumen hasta que baje."))
         self.declare(Justificacion(regla="R36", motivo="Recomendación de manejo del estrés por nivel de estrés alto."))
 
+    # --- Menú de ejemplo ---
+
+    @Rule(RestriccionSalud(tipo=MATCH.tipo), TEST(lambda tipo: tipo in CONDICIONES_SIN_MENU), NOT(AlertaSeguridad()), salience=30)
+    def r46_menu_derivado(self, tipo):
+        self.declare(IndicacionMenu(accion='derivar', texto=CONDICIONES_SIN_MENU[tipo]))
+        self.declare(Justificacion(regla="R46", motivo="La alimentación es parte del tratamiento de la condición declarada: el menú lo define un profesional."))
+
+    @Rule(RestriccionSalud(tipo='hipertension'), NOT(AlertaSeguridad()), salience=30)
+    def r47_menu_con_poca_sal(self):
+        self.declare(IndicacionMenu(accion='avisar', texto="Por la presión alta, cociná sin agregar sal y elegí los productos envasados con menos sodio."))
+        self.declare(Justificacion(regla="R47", motivo="Con presión alta conviene limitar la sal."))
+
+    @Rule(RestriccionNutricional(tipo='celiaquia'), NOT(AlertaSeguridad()), salience=30)
+    def r48_menu_sin_tacc(self):
+        self.declare(IndicacionMenu(accion='avisar', texto="Todos los productos envasados, también los que no llevan harina, tienen que tener el logo sin TACC o sin gluten."))
+        self.declare(Justificacion(regla="R48", motivo="En celiaquía, un producto sin harina puede tener gluten por contaminación."))

@@ -6,8 +6,10 @@ from utils.pdf_generator import plan_desde_hechos
 from .calculations import calcular_metabolismo, objetivo_calorico
 from .explicacion import ENFOQUES, explicar
 from .facts import (
-    AlertaSeguridad, AutorizacionMedica, EstrategiaNutricional, RestriccionNutricional, RestriccionSalud, Usuario,
+    AlertaSeguridad, AutorizacionMedica, EstrategiaNutricional, IndicacionMenu, RestriccionNutricional, RestriccionSalud,
+    Usuario,
 )
+from .menu import armar_menu, texto_totales
 from .routine import rutina_desde_hechos
 from .rules import MotorFitnessNutricion
 
@@ -19,6 +21,7 @@ def armar_plan(perfil, salud=(), nutricion=(), autorizado=False, fecha='', motor
         explicacion: cadenas de reglas de cada conclusión
         estrategia:  enfoque calórico
         faltantes:   partes que el motor no pudo generar
+        menu:        menú de ejemplo de un día (ver engine/menu.py)
     """
     motor = motor or MotorFitnessNutricion()
     motor.reset()
@@ -47,6 +50,9 @@ def armar_plan(perfil, salud=(), nutricion=(), autorizado=False, fecha='', motor
     rutina = rutina_desde_hechos(hechos, perfil['dias_disponibles'], perfil['experiencia'])
     usuario = {**perfil, 'dias': perfil['dias_disponibles'], 'autorizado': autorizado}
     plan = plan_desde_hechos(usuario, hechos, metabolismo, rutina, fecha)
+    menu = armar_menu(metabolismo, nutricion, [h for h in hechos if isinstance(h, IndicacionMenu)])
+    if menu['comidas']:
+        menu['resumen'] = texto_totales(menu, metabolismo)
     faltantes = [nombre for nombre, parte in [('plan de entrenamiento', plan['esquema']),
                                               ('pauta nutricional', plan['pautas'])] if not parte]
     return {
@@ -55,4 +61,5 @@ def armar_plan(perfil, salud=(), nutricion=(), autorizado=False, fecha='', motor
         'explicacion': explicacion,
         'estrategia': next((ENFOQUES[h['enfoque']] for h in hechos if isinstance(h, EstrategiaNutricional)), '—'),
         'faltantes': faltantes,
+        'menu': menu,
     }

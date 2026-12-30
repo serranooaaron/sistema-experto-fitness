@@ -47,6 +47,10 @@ PREGUNTAS_SALUD = {
 }
 
 
+AVISO_MENU = ("Es un ejemplo para ver cómo se reparten tus calorías, no una dieta indicada por un profesional. No tiene en "
+              "cuenta alergias: si tenés alguna alergia alimentaria, adaptalo antes con un nutricionista.")
+
+
 def numero_es_ar(valor, decimales=0):
     """Formatea un número con coma decimal y punto de miles: 2271 → '2.271', 70.5 → '70,5'."""
     texto = f"{valor:,.{decimales}f}"

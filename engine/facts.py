@@ -57,4 +57,8 @@ class Recomendacion(Fact):
     """Indicación de hábitos que acompaña al plan (descanso, estrés o, con tema='salud', cuidados)"""
     pass
 
+class IndicacionMenu(Fact):
+    """Qué hacer con el menú de ejemplo: accion='derivar' (no se muestra) o accion='avisar' (lo acompaña)"""
+    pass
+
 class Justificacion(Fact): pass

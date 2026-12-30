@@ -18,8 +18,9 @@ Antes de armar el plan, un cuestionario de salud decide si corresponde generarlo
 2. Determinar la capacidad de recuperación física.
 3. Asignar esquemas de entrenamiento biomecánicamente seguros y armar la rutina de cada día, reemplazando los ejercicios que una lesión desaconseja.
 4. Explicar cada decisión: de qué datos y reglas salió cada parte del plan, y qué tendría que cambiar para recibir otro esquema.
-5. Comparar el plan con otro escenario, cambiando un dato.
-6. Exportar el plan completo a PDF.
+5. Proponer un menú de ejemplo de un día, con porciones para esas calorías y macronutrientes.
+6. Comparar el plan con otro escenario, cambiando un dato.
+7. Exportar el plan completo a PDF.
 
 ## Requisitos y Versión
 * **Python:** 3.14 o 3.15, las dos versiones en las que el CI corre las pruebas. Las dependencias fijadas en `requirements.txt` (pandas 3.1, numpy 2.5) no instalan en versiones viejas. El parche de compatibilidad de experta, en `engine/__init__.py`, se aplica solo.
@@ -112,6 +113,9 @@ El sistema cuenta con más de 20 reglas organizadas en 3 niveles de encadenamien
 | **R34** | Ajuste | Fatiga + Intermedio o Avanzado | Una serie menos por ejercicio (mínimo 2); modifica la prescripción ya emitida. |
 | **R44** | Ajuste | Condición controlada + Menos de 10 repeticiones | Pasa a 10-15 repeticiones, con menos peso. |
 | **R45** | Ajuste | Condición controlada, si no se aplicó R34 | Una serie menos por ejercicio (mínimo 2). |
+| **R46** | Menú | Diabetes, enfermedad cardíaca u otra enfermedad crónica, con autorización | No se muestra un menú: deriva a un nutricionista. |
+| **R47** | Menú | Presión alta, con autorización | Aviso: cocinar sin agregar sal. |
+| **R48** | Menú | Celiaquía | Aviso: productos envasados con logo sin TACC o sin gluten. |
 | **R35** | Recomendación | Sueño < 7 h | Dormir de 7 a 9 horas y hábitos de higiene del sueño. |
 | **R36** | Recomendación | Estrés alto | Actividad de baja intensidad, entrenar lejos del fallo y no sumar volumen. |
 
@@ -146,13 +150,20 @@ Los textos de esta sección salen del motor y no están escritos para cada perfi
 
 La traza completa, con todas las reglas que se dispararon, sigue disponible en la app y en el PDF.
 
+## Menú de ejemplo
+El plan incluye un menú de un día con cuatro comidas y porciones en gramos y medidas caseras. `engine/menu.py` elige los alimentos que admiten las restricciones cargadas (celiaquía, vegetarianismo, veganismo e intolerancia a la lactosa, también combinadas) y ajusta las porciones para acercarse a las calorías y los macronutrientes. Muestra cuánto suma el menú al lado del objetivo y avisa si algún macronutriente queda a más del 10 %.
+
+Los valores nutricionales están en `engine/alimentos.py` y salen de [USDA FoodData Central](https://fdc.nal.usda.gov), base SR Legacy, de dominio público; cada alimento lleva su código para poder consultarlo. Son valores de Estados Unidos, así que un producto argentino puede variar un poco.
+
+Con diabetes, enfermedad cardíaca u otra enfermedad crónica no se muestra un menú, porque la alimentación es parte del tratamiento (R46). Tampoco por debajo de 1.200 kcal, un límite prudente que es criterio del proyecto. El menú no contempla alergias, y la app lo aclara.
+
 ## Comparar escenarios
 Con el plan generado, la app permite cambiar un dato (días, objetivo, sueño, estrés, actividad o experiencia) y ver qué pasaría. `engine/plan.py` arma los dos planes con el mismo motor y `engine/comparacion.py` muestra solo lo que cambia: esquema, series por semana, calorías y macronutrientes, junto con las reglas que lo explican y las indicaciones que se suman o dejan de aplicarse. Si la seguridad impide el escenario, se explica por qué.
 
 El plan queda en pantalla mientras se usa el formulario, con un aviso si los datos ya no coinciden. La excepción son las respuestas de salud: si cambian, el plan se oculta hasta generarlo de nuevo, porque puede no ser seguro.
 
 ## Plan en PDF
-Cuando el plan se genera, el botón **Descargar plan en PDF** baja un documento A4 con el perfil cargado, los cuidados por condiciones de salud, la pauta nutricional con calorías y macronutrientes, las recomendaciones de descanso, el esquema y la rutina de cada día con sus reemplazos, y la traza de reglas que se dispararon. Lo arma `utils/pdf_generator.py` con reportlab, a partir de los mismos datos que muestra la app. El mismo plan genera siempre el mismo archivo, y los números van con formato argentino (2.271 kcal, 70,5 kg). Si el motor bloquea el plan por seguridad, no se ofrece la descarga.
+Cuando el plan se genera, el botón **Descargar plan en PDF** baja un documento A4 con el perfil cargado, los cuidados por condiciones de salud, la pauta nutricional con calorías y macronutrientes, el menú de ejemplo, las recomendaciones de descanso, el esquema y la rutina de cada día con sus reemplazos, y la traza de reglas que se dispararon. Lo arma `utils/pdf_generator.py` con reportlab, a partir de los mismos datos que muestra la app. El mismo plan genera siempre el mismo archivo, y los números van con formato argentino (2.271 kcal, 70,5 kg). Si el motor bloquea el plan por seguridad, no se ofrece la descarga.
 
 ## Cálculo metabólico
 La tasa metabólica basal se calcula con Mifflin-St Jeor y se multiplica por el factor de actividad. El ajuste calórico depende del objetivo: +300 kcal en hipertrofia, −400 kcal en pérdida de grasa, y normocalórico en fuerza y mantenimiento, igual que la estrategia que infiere R12b. Con bajo peso, el objetivo de perder grasa se calcula como mantenimiento (R42). Hay tres resguardos, y la interfaz avisa cuando se aplica alguno:
