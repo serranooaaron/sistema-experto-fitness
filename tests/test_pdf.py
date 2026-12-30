@@ -5,7 +5,7 @@ import re
 import unittest
 import zlib
 
-from engine.calculations import calcular_metabolismo
+from engine.calculations import calcular_metabolismo, objetivo_calorico
 from engine.routine import rutina_desde_hechos
 from tests.test_motor import PERFIL_BASE, inferir
 from utils.helpers import numero_es_ar
@@ -19,7 +19,7 @@ def plan_para(salud=(), nutricion=(), **cambios):
     hechos = inferir(salud, nutricion, **cambios)
     usuario = {**datos, 'dias': datos['dias_disponibles']}
     metabolismo = calcular_metabolismo(datos['edad'], datos['peso'], datos['altura'], datos['sexo'],
-                                       datos['actividad'], datos['objetivo'])
+                                       datos['actividad'], objetivo_calorico(datos['objetivo'], hechos))
     rutina = rutina_desde_hechos(hechos, datos['dias_disponibles'], datos['experiencia'])
     return plan_desde_hechos(usuario, hechos, metabolismo, rutina, FECHA)
 
@@ -119,6 +119,17 @@ class TestPdf(unittest.TestCase):
         self.assertIn('Descanso y recuperación', texto)
         self.assertIn('R34', texto)
         self.assertIn('2 a 3 series', texto)
+
+    def test_incluye_los_cuidados_y_la_autorizacion_por_una_condicion_de_salud(self):
+        plan = plan_para(salud=['hipertension'], experiencia='intermedio', sueno=6.5, estres='bajo', autorizado=True)
+        self.assertEqual(plan['restricciones'], ['Presión alta'])
+        self.assertEqual((len(plan['cuidados']), len(plan['recomendaciones'])), (1, 1))
+        texto = texto_del_pdf(generar_pdf(plan))
+        for esperado in ['Cuidados para tu salud', 'Autorización médica', 'sin contener la respiración', '10 a 15 reps']:
+            self.assertIn(esperado, texto)
+
+    def test_sin_condiciones_no_aparece_la_seccion_de_cuidados(self):
+        self.assertNotIn('Cuidados para tu salud', texto_del_pdf(generar_pdf(plan_para())))
 
     def test_mismo_plan_mismo_archivo(self):
         plan = plan_para(salud=['molestia_rodilla'])

@@ -10,6 +10,9 @@ from experta import Fact
 class Usuario(Fact): pass
 class RestriccionSalud(Fact): pass
 class RestriccionNutricional(Fact): pass
+class AutorizacionMedica(Fact):
+    """Un profesional de la salud autorizó a entrenar con las condiciones declaradas"""
+    pass
 class MetaMetabolica(Fact): pass
 
 # --- HECHOS DERIVADOS INTERMEDIOS (Niveles 1 y 2) ---
@@ -34,15 +37,24 @@ class PrescripcionEntrenamiento(Fact): pass
 class PrescripcionNutricional(Fact): pass
 class AlertaSeguridad(Fact): pass
 
+class BajoPeso(Fact):
+    """IMC por debajo de lo saludable: no corresponde un déficit calórico (Nivel 1)"""
+    pass
+
+class CondicionControlada(Fact):
+    """Hay una condición de salud con autorización médica: se entrena con menos carga (Nivel 1)"""
+    pass
+
 class FatigaAcumulada(Fact):
     """Recuperación comprometida por poco sueño o estrés alto (Nivel 1)"""
     pass
 
 class VolumenAjustado(Fact):
-    """Marca que la prescripción ya se redujo por fatiga, para no reducirla dos veces"""
+    """Marca que la prescripción ya se redujo (por fatiga o por salud), para no reducirla dos veces"""
     pass
 
 class Recomendacion(Fact):
-    """Indicación de hábitos que acompaña al plan (descanso, manejo del estrés)"""
+    """Indicación de hábitos que acompaña al plan (descanso, estrés o, con tema='salud', cuidados)"""
     pass
+
 class Justificacion(Fact): pass

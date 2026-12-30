@@ -9,7 +9,7 @@ import unittest
 
 from engine.calculations import calcular_metabolismo
 from engine.facts import (
-    AlertaSeguridad, PrescripcionEntrenamiento, PrescripcionNutricional,
+    AlertaSeguridad, AutorizacionMedica, PrescripcionEntrenamiento, PrescripcionNutricional,
     RestriccionNutricional, RestriccionSalud, Usuario,
 )
 from engine.rules import MotorFitnessNutricion
@@ -20,15 +20,21 @@ PERFIL_BASE = dict(
 )
 
 
-def inferir(salud=(), nutricion=(), **cambios):
+# Construir el motor lleva mucho más que correrlo: las pruebas comparten uno y reset()
+# vacía la memoria de trabajo antes de cada perfil.
+MOTOR = MotorFitnessNutricion()
+
+
+def inferir(salud=(), nutricion=(), autorizado=False, motor=MOTOR, **cambios):
     """Corre el motor con el perfil base modificado y devuelve los hechos finales."""
-    motor = MotorFitnessNutricion()
     motor.reset()
     motor.declare(Usuario(**{**PERFIL_BASE, **cambios}))
     for tipo in salud:
         motor.declare(RestriccionSalud(tipo=tipo))
     for tipo in nutricion:
         motor.declare(RestriccionNutricional(tipo=tipo))
+    if autorizado:
+        motor.declare(AutorizacionMedica())
     motor.run()
     return list(motor.facts.values())
 
@@ -49,6 +55,15 @@ def bloqueado(hechos):
     return any(isinstance(h, AlertaSeguridad) for h in hechos)
 
 
+class TestMotorCompartido(unittest.TestCase):
+
+    def test_reset_no_deja_rastros_del_perfil_anterior(self):
+        for salud, cambios in [(['lesion_lumbar_grave'], {}), (['molestia_rodilla'], dict(sueno=4, estres='alto'))]:
+            with self.subTest(salud=salud):
+                inferir(salud=salud, nutricion=['veganismo'], **cambios)
+                self.assertEqual(inferir(), inferir(motor=MotorFitnessNutricion()))
+
+
 class TestSeguridad(unittest.TestCase):
 
     def test_bloquea_principiante_con_lesion_lumbar_grave(self):
@@ -62,8 +77,9 @@ class TestSeguridad(unittest.TestCase):
         self.assertTrue(bloqueado(hechos))
         self.assertIn('R01', reglas(hechos))
 
-    def test_no_bloquea_fuerza_con_lesion_lumbar_grave_a_los_60(self):
-        hechos = inferir(salud=['lesion_lumbar_grave'], edad=60, experiencia='avanzado', objetivo='fuerza')
+    def test_no_bloquea_fuerza_con_lesion_lumbar_grave_autorizada_a_los_60(self):
+        hechos = inferir(salud=['lesion_lumbar_grave'], edad=60, experiencia='avanzado', objetivo='fuerza',
+                         autorizado=True)
         self.assertFalse(bloqueado(hechos))
         self.assertIn('R17', reglas(hechos))
 

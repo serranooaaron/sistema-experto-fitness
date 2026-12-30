@@ -6,11 +6,53 @@ from .facts import (
     Usuario, RestriccionSalud, RestriccionNutricional, EvaluacionFisica,
     PerfilBiomecanico, EsquemaBase, EstrategiaNutricional,
     PrescripcionEntrenamiento, PrescripcionNutricional, AlertaSeguridad, Justificacion,
-    FatigaAcumulada, VolumenAjustado, Recomendacion,
+    FatigaAcumulada, VolumenAjustado, Recomendacion, AutorizacionMedica, BajoPeso, CondicionControlada,
 )
 
 SUENO_MINIMO_RECUPERACION = 6   # horas: por debajo, la recuperación queda comprometida
 SUENO_RECOMENDADO = 7           # horas: por debajo, se recomienda dormir más
+
+# Cortes de la OMS: menos de 18,5 es bajo peso y menos de 17, delgadez moderada o grave.
+IMC_DERIVACION = 17
+IMC_BAJO_PESO = 18.5
+
+# --- Controles de salud previos al plan. Los temas siguen las preguntas generales del PAR-Q+. ---
+
+# Nunca reciben plan: primero hace falta una evaluación médica.
+SINTOMAS_DE_ALARMA = {
+    'dolor_pecho': "El dolor de pecho necesita una evaluación médica antes de hacer ejercicio. Si lo tenés ahora, llamá a emergencias.",
+    'desmayos': "Los desmayos y la pérdida de equilibrio por mareos necesitan una evaluación médica antes de empezar a entrenar.",
+}
+
+# No es que no puedan entrenar: el motor no tiene reglas para armarles un plan adecuado.
+FUERA_DE_ALCANCE = {
+    'supervision_medica': "Te indicaron hacer actividad física solo con supervisión médica, así que el plan lo tiene que armar ese equipo de salud.",
+    'embarazo': "En el embarazo y el posparto suele recomendarse la actividad física, pero este sistema no tiene reglas para adaptar las cargas ni las calorías. Pedile el plan a tu obstetra o a un profesional especializado.",
+    'enfermedad_renal': "Con una enfermedad renal, la cantidad de proteína la tiene que definir tu nefrólogo o un nutricionista. La que calcula este sistema puede ser demasiada.",
+    'trastorno_alimentario': "Contar calorías y macronutrientes puede no hacerte bien si tenés o tuviste un trastorno alimentario. Es mejor armar el plan con el equipo de salud que te acompaña.",
+}
+
+# Reciben un plan adaptado solo si un profesional autorizó a entrenar. El texto es el cuidado que lo acompaña.
+CONDICIONES_CON_AUTORIZACION = {
+    'enfermedad_cardiaca': "Condición cardíaca: soltá el aire al hacer fuerza, sin contener la respiración, y terminá cada serie lejos del fallo. Si aparece dolor de pecho, mareo, palpitaciones o falta de aire fuera de lo normal, frená y consultá.",
+    'hipertension': "Presión alta: soltá el aire al hacer fuerza, sin contener la respiración, y terminá cada serie lejos del fallo. No entrenes si la presión está descontrolada ese día.",
+    'diabetes': "Diabetes: medí la glucosa antes y después de entrenar y tené a mano un carbohidrato de acción rápida. Revisá con tu médico las calorías y la medicación antes de empezar, sobre todo si el plan lleva déficit.",
+    'lesion_lumbar_grave': "Lesión lumbar: respetá lo que te indicó tu médico o kinesiólogo. Frená y consultá si aparece dolor que baja por la pierna, hormigueo o pérdida de fuerza.",
+    'otra_condicion': "Otra condición o tratamiento: mostrale este plan a quien te autorizó a entrenar y frená si los síntomas cambian o empeoran.",
+}
+
+NOMBRES_SIN_AUTORIZACION = {
+    'enfermedad_cardiaca': "una enfermedad cardíaca",
+    'hipertension': "presión alta",
+    'diabetes': "diabetes",
+    'lesion_lumbar_grave': "una lesión lumbar grave",
+    'otra_condicion': "una enfermedad crónica o un tratamiento en curso",
+}
+
+
+def imc(peso, altura_cm):
+    return peso / (altura_cm / 100) ** 2
+
 
 class MotorFitnessNutricion(KnowledgeEngine):
 
@@ -25,7 +67,7 @@ class MotorFitnessNutricion(KnowledgeEngine):
     )
     def r01_bloqueo_fuerza_lumbar(self):
         self.declare(AlertaSeguridad(
-            tipo='bloqueo_preventivo',
+            tipo='bloqueo_preventivo', causa='lesion_lumbar_grave',
             mensaje="Riesgo clínico: Lesión lumbar grave y objetivo de fuerza máxima en edad avanzada."
         ))
         self.declare(Justificacion(regla="R01", motivo="Bloqueo preventivo por riesgo biomecánico extremo."))
@@ -37,10 +79,39 @@ class MotorFitnessNutricion(KnowledgeEngine):
     )
     def r02_bloqueo_principiante_lesionado(self):
         self.declare(AlertaSeguridad(
-            tipo='bloqueo_preventivo',
+            tipo='bloqueo_preventivo', causa='lesion_lumbar_grave',
             mensaje="Derivación médica obligatoria: Principiante con diagnóstico lumbar grave requiere kinesiólogo."
         ))
         self.declare(Justificacion(regla="R02", motivo="Protección al usuario sin experiencia motriz con lesiones graves."))
+
+    @Rule(RestriccionSalud(tipo=MATCH.tipo), TEST(lambda tipo: tipo in SINTOMAS_DE_ALARMA), salience=100)
+    def r37_bloqueo_sintoma_de_alarma(self, tipo):
+        self.declare(AlertaSeguridad(tipo='bloqueo_preventivo', causa=tipo, mensaje=SINTOMAS_DE_ALARMA[tipo]))
+        self.declare(Justificacion(regla="R37", motivo="Síntoma de alarma: requiere evaluación médica antes de cualquier plan."))
+
+    @Rule(RestriccionSalud(tipo=MATCH.tipo), TEST(lambda tipo: tipo in FUERA_DE_ALCANCE), salience=100)
+    def r38_bloqueo_fuera_de_alcance(self, tipo):
+        self.declare(AlertaSeguridad(tipo='bloqueo_preventivo', causa=tipo, mensaje=FUERA_DE_ALCANCE[tipo]))
+        self.declare(Justificacion(regla="R38", motivo="La situación declarada necesita un plan profesional: el motor no tiene reglas para adaptarlo."))
+
+    @Rule(Usuario(peso=MATCH.peso, altura=MATCH.altura),
+          TEST(lambda peso, altura: imc(peso, altura) < IMC_DERIVACION), salience=100)
+    def r40_bloqueo_bajo_peso(self, peso, altura):
+        self.declare(AlertaSeguridad(
+            tipo='bloqueo_preventivo', causa='bajo_peso',
+            mensaje="Con el peso y la altura que cargaste, el índice de masa corporal queda muy por debajo de lo saludable. Revisá los datos y, si son correctos, consultá a un médico o nutricionista antes de entrenar."
+        ))
+        self.declare(Justificacion(regla="R40", motivo=f"IMC menor a {IMC_DERIVACION}: requiere evaluación médica y nutricional."))
+
+    # Saliencia 99: R01 y R02 ya avisan por la lesión lumbar en sus casos; esta regla no repite el aviso.
+    @Rule(RestriccionSalud(tipo=MATCH.tipo), TEST(lambda tipo: tipo in CONDICIONES_CON_AUTORIZACION),
+          NOT(AutorizacionMedica()), NOT(AlertaSeguridad(causa=MATCH.tipo)), salience=99)
+    def r39_bloqueo_sin_autorizacion(self, tipo):
+        self.declare(AlertaSeguridad(
+            tipo='bloqueo_preventivo', causa=tipo,
+            mensaje=f"Marcaste {NOMBRES_SIN_AUTORIZACION[tipo]}. Consultá primero con un profesional de la salud: si te autoriza a entrenar, marcá la autorización y el sistema arma un plan adaptado."
+        ))
+        self.declare(Justificacion(regla="R39", motivo="Condición de salud declarada sin autorización profesional para entrenar."))
 
     # =========================================================================
     # NIVEL 1: FATIGA (Saliencia 95). Va antes del diagnóstico de recuperación,
@@ -56,6 +127,23 @@ class MotorFitnessNutricion(KnowledgeEngine):
         if estres == 'alto':
             causas.append("estrés alto")
         self.declare(Justificacion(regla="R33", motivo=f"Recuperación comprometida por {' y '.join(causas)}."))
+
+    # =========================================================================
+    # NIVEL 1: DIAGNÓSTICO DE SALUD (Saliencia 90)
+    # =========================================================================
+    @Rule(Usuario(peso=MATCH.peso, altura=MATCH.altura),
+          TEST(lambda peso, altura: IMC_DERIVACION <= imc(peso, altura) < IMC_BAJO_PESO),
+          NOT(AlertaSeguridad()), salience=90)
+    def r41_diag_bajo_peso(self, peso, altura):
+        self.declare(BajoPeso())
+        self.declare(Justificacion(regla="R41", motivo="Bajo peso inferido por un IMC menor a 18,5."))
+
+    @Rule(RestriccionSalud(tipo=MATCH.tipo), TEST(lambda tipo: tipo in CONDICIONES_CON_AUTORIZACION),
+          AutorizacionMedica(), NOT(AlertaSeguridad()), salience=90)
+    def r43_diag_condicion_controlada(self, tipo):
+        self.declare(CondicionControlada())
+        self.declare(Recomendacion(tema='salud', texto=CONDICIONES_CON_AUTORIZACION[tipo]))
+        self.declare(Justificacion(regla="R43", motivo="Condición de salud con autorización profesional: el plan se adapta con cargas más livianas y cuidados propios."))
 
     # =========================================================================
     # NIVEL 1: DIAGNÓSTICO FÍSICO Y BIOMECÁNICO (Saliencia 90)
@@ -133,7 +221,7 @@ class MotorFitnessNutricion(KnowledgeEngine):
         self.declare(EsquemaBase(tipo='Torso/Pierna', volumen='alto'))
         self.declare(Justificacion(regla="R10b", motivo="Esquema avanzado compactado (Torso/Pierna) adaptado a menos de 4 días disponibles."))
 
-    @Rule(Usuario(objetivo='perdidagrasa'), NOT(AlertaSeguridad()), salience=70)
+    @Rule(Usuario(objetivo='perdidagrasa'), NOT(BajoPeso()), NOT(AlertaSeguridad()), salience=70)
     def r11_estr_nut_deficit(self):
         self.declare(EstrategiaNutricional(enfoque='deficit_hipocalorico'))
         self.declare(Justificacion(regla="R11", motivo="Estrategia nutricional seteada en déficit calórico para pérdida de grasa."))
@@ -147,6 +235,12 @@ class MotorFitnessNutricion(KnowledgeEngine):
     def r12b_estr_nut_mantenimiento(self, obj):
         self.declare(EstrategiaNutricional(enfoque='mantenimiento_calorico'))
         self.declare(Justificacion(regla="R12b", motivo="Estrategia nutricional seteada en normocalórica para fuerza o mantenimiento."))
+
+    @Rule(Usuario(objetivo='perdidagrasa'), BajoPeso(), NOT(AlertaSeguridad()), salience=70)
+    def r42_estr_nut_sin_deficit(self):
+        self.declare(EstrategiaNutricional(enfoque='mantenimiento_calorico'))
+        self.declare(Recomendacion(tema='salud', texto="Tu peso ya está por debajo de lo saludable para tu altura, así que el plan mantiene las calorías en lugar de bajarlas. Antes de buscar perder grasa, consultá a un nutricionista."))
+        self.declare(Justificacion(regla="R42", motivo="Con bajo peso no se aplica déficit calórico: la estrategia pasa a mantenimiento."))
 
     # =========================================================================
     # NIVEL 3: PRESCRIPCIÓN FINAL ENTRENAMIENTO Y EXCLUSIONES (Saliencia 50)
@@ -250,18 +344,37 @@ class MotorFitnessNutricion(KnowledgeEngine):
         self.declare(Justificacion(regla="R32", motivo="Fuentes proteicas exclusivamente vegetales y suplementación de B12, que no aportan los alimentos de origen vegetal."))
 
     # =========================================================================
-    # NIVEL 4: AJUSTE POR FATIGA Y RECOMENDACIONES (Saliencia 45)
+    # NIVEL 4: AJUSTE POR FATIGA O SALUD Y RECOMENDACIONES (Saliencia 45)
     # Refina la prescripción ya emitida: modifica el hecho en lugar de crear otro.
     # =========================================================================
-    @Rule(AS.prescripcion << PrescripcionEntrenamiento(esquema=W(), series_min=MATCH.smin, series_max=MATCH.smax),
-          FatigaAcumulada(), Usuario(experiencia=MATCH.exp), TEST(lambda exp: exp != 'principiante'),
-          NOT(VolumenAjustado()), NOT(AlertaSeguridad()), salience=45)
-    def r34_ajuste_volumen_por_fatiga(self, prescripcion, smin, smax, exp):
+    def _restar_una_serie(self, prescripcion, smin, smax):
+        """Baja una serie por ejercicio (mínimo 2) y devuelve el texto nuevo."""
         nuevo_min, nuevo_max = max(2, smin - 1), max(2, smax - 1)
         texto = f"{nuevo_min} series" if nuevo_min == nuevo_max else f"{nuevo_min} a {nuevo_max} series"
         self.declare(VolumenAjustado())
         self.modify(prescripcion, series_min=nuevo_min, series_max=nuevo_max, series_por_grupo=texto)
+        return texto
+
+    @Rule(AS.prescripcion << PrescripcionEntrenamiento(esquema=W(), series_min=MATCH.smin, series_max=MATCH.smax),
+          FatigaAcumulada(), Usuario(experiencia=MATCH.exp), TEST(lambda exp: exp != 'principiante'),
+          NOT(VolumenAjustado()), NOT(AlertaSeguridad()), salience=45)
+    def r34_ajuste_volumen_por_fatiga(self, prescripcion, smin, smax, exp):
+        texto = self._restar_una_serie(prescripcion, smin, smax)
         self.declare(Justificacion(regla="R34", motivo=f"Una serie menos por ejercicio ({texto}) mientras dure la fatiga, para no acumular más de lo que se recupera."))
+
+    @Rule(AS.prescripcion << PrescripcionEntrenamiento(esquema=W(), repeticiones=MATCH.reps), CondicionControlada(),
+          TEST(lambda reps: int(reps.split()[0]) < 10), NOT(AlertaSeguridad()), salience=45)
+    def r44_ajuste_repeticiones_por_salud(self, prescripcion, reps):
+        self.modify(prescripcion, repeticiones="10 a 15 reps")
+        self.declare(Justificacion(regla="R44", motivo="Más repeticiones con menos peso (10 a 15) por la condición de salud declarada."))
+
+    # Saliencia 44: si R34 ya restó una serie por fatiga, no se resta otra.
+    @Rule(AS.prescripcion << PrescripcionEntrenamiento(esquema=W(), series_min=MATCH.smin, series_max=MATCH.smax),
+          CondicionControlada(), TEST(lambda smax: smax > 2),
+          NOT(VolumenAjustado()), NOT(AlertaSeguridad()), salience=44)
+    def r45_ajuste_volumen_por_salud(self, prescripcion, smin, smax):
+        texto = self._restar_una_serie(prescripcion, smin, smax)
+        self.declare(Justificacion(regla="R45", motivo=f"Una serie menos por ejercicio ({texto}) por la condición de salud declarada."))
 
     @Rule(Usuario(sueno=MATCH.horas), TEST(lambda horas: horas < SUENO_RECOMENDADO), NOT(AlertaSeguridad()), salience=45)
     def r35_recomendacion_sueno(self, horas):

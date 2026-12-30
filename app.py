@@ -6,12 +6,22 @@ from datetime import date
 
 import streamlit as st
 import pandas as pd
-from engine.facts import Usuario, RestriccionSalud, RestriccionNutricional
-from engine.rules import MotorFitnessNutricion
-from engine.calculations import calcular_metabolismo
+from engine.facts import AutorizacionMedica, Usuario, RestriccionSalud, RestriccionNutricional
+from engine.rules import CONDICIONES_CON_AUTORIZACION, MotorFitnessNutricion
+from engine.calculations import calcular_metabolismo, objetivo_calorico
 from engine.routine import rutina_desde_hechos
-from utils.helpers import OBJETIVOS
+from utils.helpers import OBJETIVOS, PREGUNTAS_SALUD
 from utils.pdf_generator import generar_pdf, plan_desde_hechos
+
+
+def mostrar_traza(hechos, leyenda):
+    """Tabla con las reglas que se dispararon y su motivo (RF-05 / Criterio 3)."""
+    st.markdown("---")
+    st.subheader("🔍 Traza de Inferencia (Explicabilidad del Motor Expert)")
+    st.caption(leyenda)
+    justificaciones = [h for h in hechos if 'regla' in h and 'motivo' in h]
+    st.table(pd.DataFrame(justificaciones)[['regla', 'motivo']])
+
 
 st.set_page_config(page_title="Sistema Experto - Entrenamiento & Nutrición", layout="wide")
 
@@ -51,7 +61,7 @@ with st.sidebar:
     
     st.subheader("🩺 Restricciones de Salud")
     lesion_lumbar = st.checkbox("Dolor / Lesión Lumbar")
-    lesion_lumbar_grave = st.checkbox("Lesión Lumbar Grave (Hernia/Diagnóstico Clínico)")
+    lesion_lumbar_grave = st.checkbox("Lesión Lumbar Grave (Hernia/Diagnóstico Clínico)", key="lesion_lumbar_grave")
     molestia_hombro = st.checkbox("Molestia en Hombro")
     molestia_rodilla = st.checkbox("Molestia en Rodilla")
     molestia_muneca = st.checkbox("Molestia en Muñeca")
@@ -62,11 +72,36 @@ with st.sidebar:
     veganismo = st.checkbox("Veganismo", help="Sin ningún alimento de origen animal. Incluye las pautas vegetarianas.")
     lactosa = st.checkbox("Intolerancia a la Lactosa")
 
+# Cuestionario de salud: sin responderlo no se genera ningún plan
+st.subheader("🩺 Antes de empezar: tu salud")
+st.markdown("Marcá todo lo que te pase o te hayan diagnosticado. "
+            "Incluí también lo que tengas controlado con medicación. "
+            "Tus respuestas se usan solo para armar este plan y no se guardan.")
+preguntas = [(tipo, texto) for tipo, texto in PREGUNTAS_SALUD.items() if tipo != 'embarazo' or sexo == "Femenino"]
+mitad = (len(preguntas) + 1) // 2
+condiciones = []
+for columna, grupo in zip(st.columns(2), (preguntas[:mitad], preguntas[mitad:])):
+    with columna:
+        for tipo, texto in grupo:
+            if st.checkbox(texto, key=tipo):
+                condiciones.append(tipo)
+ninguna = st.checkbox("**Ninguna de las anteriores**", key="ninguna")
+
+autorizado = False
+if lesion_lumbar_grave or any(tipo in CONDICIONES_CON_AUTORIZACION for tipo in condiciones):
+    st.caption("Para lo que marcaste hace falta que un profesional de la salud te autorice a entrenar. "
+               "Con la autorización, el plan usa menos series y cargas más livianas.")
+    autorizado = st.checkbox("Tengo autorización para entrenar", key="autorizado")
+
 if st.button("🚀 Generar Plan Personalizado"):
-    # 1. Ejecutar Cálculos Metabólicos Base
-    metabolismo = calcular_metabolismo(edad, peso, altura, sexo, actividad, objetivo)
-    
-    # 2. Inicializar y Ejecutar Motor de Inferencia (Experta)
+    if ninguna and condiciones:
+        st.error("Marcaste «Ninguna de las anteriores» junto con otra opción. Revisá tus respuestas de salud.")
+        st.stop()
+    if not ninguna and not condiciones:
+        st.error("Falta responder las preguntas de salud. Si no te pasa nada de la lista, marcá «Ninguna de las anteriores».")
+        st.stop()
+
+    # 1. Inicializar y Ejecutar Motor de Inferencia (Experta)
     engine = MotorFitnessNutricion()
     engine.reset()
     
@@ -89,6 +124,11 @@ if st.button("🚀 Generar Plan Personalizado"):
     if molestia_muneca:
         engine.declare(RestriccionSalud(tipo='molestia_muneca'))
         
+    for tipo in condiciones:
+        engine.declare(RestriccionSalud(tipo=tipo))
+    if autorizado:
+        engine.declare(AutorizacionMedica())
+
     if celiaquia:
         engine.declare(RestriccionNutricional(tipo='celiaquia'))
     if vegetarianismo:
@@ -100,7 +140,7 @@ if st.button("🚀 Generar Plan Personalizado"):
         
     engine.run()
     
-    # 3. Procesar Resultados de la Memoria de Trabajo
+    # 2. Procesar Resultados de la Memoria de Trabajo
     hechos = list(engine.facts.values())
     
     # Verificar si hubo un Bloqueo Preventivo de Seguridad (RF-06 / Criterio 5)
@@ -108,9 +148,14 @@ if st.button("🚀 Generar Plan Personalizado"):
     
     if alertas:
         st.error(f"⛔ **BLOQUEO PREVENTIVO DE SEGURIDAD**")
-        st.warning(alertas[0]['mensaje'])
-        st.info("Por favor, consulte con un profesional médico o kinesiólogo antes de iniciar una rutina.")
+        for alerta in alertas:
+            st.warning(alerta['mensaje'])
+        st.info("No armamos un plan con estos datos. Consultá con un profesional de la salud antes de iniciar una rutina.")
+        mostrar_traza(hechos, "Estas son las reglas que se dispararon con tus datos:")
     else:
+        # 3. Calcular calorías y macros con el objetivo que admitió el motor
+        metabolismo = calcular_metabolismo(edad, peso, altura, sexo, actividad, objetivo_calorico(objetivo, hechos))
+
         esquemas = [h for h in hechos if 'esquema' in h]
         pautas_nut = [h['pauta'] for h in hechos if 'pauta' in h]
         faltantes = []
@@ -129,12 +174,19 @@ if st.button("🚀 Generar Plan Personalizado"):
 
         rutina = rutina_desde_hechos(hechos, dias, experiencia)
         usuario = dict(edad=edad, sexo=sexo, peso=peso, altura=altura, actividad=actividad,
-                       experiencia=experiencia, objetivo=objetivo, dias=dias, sueno=sueno, estres=estres)
+                       experiencia=experiencia, objetivo=objetivo, dias=dias, sueno=sueno, estres=estres,
+                       autorizado=autorizado)
         pdf = generar_pdf(plan_desde_hechos(usuario, hechos, metabolismo, rutina, date.today().strftime('%d/%m/%Y')))
         # on_click="ignore": descargar no vuelve a ejecutar la app, así el plan sigue en pantalla
         st.download_button("📄 Descargar plan en PDF", data=pdf, file_name="plan-entrenamiento-nutricion.pdf",
                            mime="application/pdf", on_click="ignore")
         
+        cuidados = [h['texto'] for h in hechos if h.get('tema') == 'salud']
+        if cuidados:
+            st.subheader("❤️‍🩹 Cuidados para tu salud")
+            for texto in cuidados:
+                st.warning(texto)
+
         col1, col2 = st.columns(2)
         
         with col1:
@@ -168,7 +220,7 @@ if st.button("🚀 Generar Plan Personalizado"):
                 for r in reemplazos:
                     st.write(f"- ~~{r['ejercicio_excluido']}~~ ➡️ **Reemplazo:** {r['ejercicio_reemplazo']}")
 
-        recomendaciones = [h['texto'] for h in hechos if type(h).__name__ == 'Recomendacion']
+        recomendaciones = [h['texto'] for h in hechos if type(h).__name__ == 'Recomendacion' and h.get('tema') != 'salud']
         if recomendaciones:
             st.markdown("---")
             st.subheader("😴 Descanso y recuperación")
@@ -199,11 +251,5 @@ if st.button("🚀 Generar Plan Personalizado"):
                     tabla.index = range(1, len(tabla) + 1)
                     st.table(tabla)
 
-        # 4. Mostrar Traza de Inferencia Explicativa (RF-05 / Criterio 3)
-        st.markdown("---")
-        st.subheader("🔍 Traza de Inferencia (Explicabilidad del Motor Expert)")
-        st.caption("A continuación se detallan las reglas lógicas disparadas que justifican la recomendación emitida:")
-        
-        justificaciones = [h for h in hechos if 'regla' in h and 'motivo' in h]
-        df_traza = pd.DataFrame(justificaciones)[['regla', 'motivo']]
-        st.table(df_traza)
+        # 4. Mostrar Traza de Inferencia Explicativa
+        mostrar_traza(hechos, "A continuación se detallan las reglas lógicas disparadas que justifican la recomendación emitida:")
