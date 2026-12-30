@@ -8,19 +8,38 @@ import streamlit as st
 import pandas as pd
 from engine.facts import AutorizacionMedica, Usuario, RestriccionSalud, RestriccionNutricional
 from engine.rules import CONDICIONES_CON_AUTORIZACION, MotorFitnessNutricion
+from engine.alternativas import otros_esquemas
+from engine.explicacion import explicar
 from engine.calculations import calcular_metabolismo, objetivo_calorico
-from engine.routine import rutina_desde_hechos
+from engine.routine import enumerar, rutina_desde_hechos
 from utils.helpers import OBJETIVOS, PREGUNTAS_SALUD
 from utils.pdf_generator import generar_pdf, plan_desde_hechos
 
 
-def mostrar_traza(hechos, leyenda):
-    """Tabla con las reglas que se dispararon y su motivo (RF-05 / Criterio 3)."""
+def mostrar_razonamiento(motor, hechos):
+    """Cadena de cada conclusión y tabla con las reglas que se dispararon (RF-05 / Criterio 3)."""
     st.markdown("---")
-    st.subheader("🔍 Traza de Inferencia (Explicabilidad del Motor Expert)")
-    st.caption(leyenda)
-    justificaciones = [h for h in hechos if 'regla' in h and 'motivo' in h]
-    st.table(pd.DataFrame(justificaciones)[['regla', 'motivo']])
+    st.subheader("🔍 Cómo razonó el sistema")
+    st.caption("Cada paso muestra en qué se apoyó el motor, qué concluyó y con qué regla. "
+               "Una conclusión puede ser el punto de partida del paso siguiente.")
+    for numero, grupo in enumerate(explicar(motor)):
+        with st.expander(f"**{grupo['titulo']}**", expanded=numero == 0):
+            st.markdown("\n".join(
+                f"{i}. {' + '.join(paso['apoyo'])} → **{' · '.join(paso['conclusion'])}** ({paso['regla']})  \n"
+                f"   {paso['motivo']}"
+                for i, paso in enumerate(grupo['pasos'], start=1)))
+    with st.expander("Traza completa: todas las reglas que se dispararon"):
+        justificaciones = [h for h in hechos if 'regla' in h and 'motivo' in h]
+        st.table(pd.DataFrame(justificaciones)[['regla', 'motivo']])
+
+
+def mostrar_otros_esquemas(perfil, salud, autorizado):
+    st.subheader("❓ ¿Por qué no me dio otro esquema?")
+    st.caption("Con el resto de tus datos igual, esto es lo mínimo que tendría que cambiar para recibir cada uno. "
+               "No es una meta: muestra qué mira el motor para decidir.")
+    st.markdown("\n".join(
+        f"- **{esquema}:** {enumerar(cambios) if cambios else 'no está disponible con tus respuestas de salud'}."
+        for esquema, cambios in otros_esquemas(perfil, salud, autorizado)))
 
 
 st.set_page_config(page_title="Sistema Experto - Entrenamiento & Nutrición", layout="wide")
@@ -106,25 +125,15 @@ if st.button("🚀 Generar Plan Personalizado"):
     engine.reset()
     
     # Declarar hechos iniciales
-    engine.declare(Usuario(
-        edad=edad, peso=peso, altura=altura, sexo=sexo,
-        actividad=actividad,  # Variable agregada para que el motor evalúe correctamente
-        experiencia=experiencia, objetivo=objetivo, dias_disponibles=dias,
-        sueno=sueno, estres=estres,
-    ))
-    
-    if lesion_lumbar_grave:
-        engine.declare(RestriccionSalud(tipo='lesion_lumbar_grave'))
-    if lesion_lumbar:
-        engine.declare(RestriccionSalud(tipo='dolor_lumbar'))
-    if molestia_hombro:
-        engine.declare(RestriccionSalud(tipo='molestia_hombro'))
-    if molestia_rodilla:
-        engine.declare(RestriccionSalud(tipo='molestia_rodilla'))
-    if molestia_muneca:
-        engine.declare(RestriccionSalud(tipo='molestia_muneca'))
-        
-    for tipo in condiciones:
+    perfil = dict(edad=edad, peso=peso, altura=altura, sexo=sexo, actividad=actividad, experiencia=experiencia,
+                  objetivo=objetivo, dias_disponibles=dias, sueno=sueno, estres=estres)
+    engine.declare(Usuario(**perfil))
+
+    molestias = {'lesion_lumbar_grave': lesion_lumbar_grave, 'dolor_lumbar': lesion_lumbar,
+                 'molestia_hombro': molestia_hombro, 'molestia_rodilla': molestia_rodilla,
+                 'molestia_muneca': molestia_muneca}
+    salud = [tipo for tipo, marcada in molestias.items() if marcada] + condiciones
+    for tipo in salud:
         engine.declare(RestriccionSalud(tipo=tipo))
     if autorizado:
         engine.declare(AutorizacionMedica())
@@ -151,7 +160,7 @@ if st.button("🚀 Generar Plan Personalizado"):
         for alerta in alertas:
             st.warning(alerta['mensaje'])
         st.info("No armamos un plan con estos datos. Consultá con un profesional de la salud antes de iniciar una rutina.")
-        mostrar_traza(hechos, "Estas son las reglas que se dispararon con tus datos:")
+        mostrar_razonamiento(engine, hechos)
     else:
         # 3. Calcular calorías y macros con el objetivo que admitió el motor
         metabolismo = calcular_metabolismo(edad, peso, altura, sexo, actividad, objetivo_calorico(objetivo, hechos))
@@ -251,5 +260,7 @@ if st.button("🚀 Generar Plan Personalizado"):
                     tabla.index = range(1, len(tabla) + 1)
                     st.table(tabla)
 
-        # 4. Mostrar Traza de Inferencia Explicativa
-        mostrar_traza(hechos, "A continuación se detallan las reglas lógicas disparadas que justifican la recomendación emitida:")
+        # 4. Explicar el plan: cadena de reglas y qué haría falta para otro esquema
+        mostrar_razonamiento(engine, hechos)
+        if esquemas:
+            mostrar_otros_esquemas(perfil, salud, autorizado)

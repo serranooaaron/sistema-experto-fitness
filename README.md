@@ -17,7 +17,7 @@ Antes de armar el plan, un cuestionario de salud decide si corresponde generarlo
 1. Calcular el gasto metabólico y requerimientos de macronutrientes.
 2. Determinar la capacidad de recuperación física.
 3. Asignar esquemas de entrenamiento biomecánicamente seguros y armar la rutina de cada día, reemplazando los ejercicios que una lesión desaconseja.
-4. Proveer justificaciones explicables para cada decisión tomada por el motor (Traza de inferencia).
+4. Explicar cada decisión: de qué datos y reglas salió cada parte del plan, y qué tendría que cambiar para recibir otro esquema.
 5. Exportar el plan completo a PDF.
 
 ## Requisitos y Versión
@@ -136,6 +136,14 @@ La barra lateral pide las horas de sueño y el nivel de estrés. Con menos de 6 
 * **Intermedios y avanzados:** R34 modifica la prescripción ya emitida y resta una serie por ejercicio, con un mínimo de 2. El hecho `VolumenAjustado` evita que la reducción se aplique dos veces.
 
 Con menos de 7 horas de sueño, o con estrés alto, la app y el PDF suman recomendaciones de descanso (R35 y R36). Si un perfil no trae datos de sueño ni de estrés, el motor funciona igual que antes.
+
+## Explicación del razonamiento
+Los textos de esta sección salen del motor y no están escritos para cada perfil: si cambia una regla, cambia la explicación.
+
+* **Cómo se llegó a cada conclusión** (`engine/explicacion.py`): el motor registra cada disparo con los hechos que lo activaron. Desde cada conclusión se vuelve hacia atrás hasta los datos cargados, y la app muestra la cadena en orden. Por ejemplo: 5 h de sueño → fatiga acumulada (R33) → una serie menos por ejercicio (R34). Si no hay plan, se explica qué lo impidió.
+* **Por qué no otro esquema** (`engine/alternativas.py`): se prueba en el motor el mismo perfil con la menor cantidad de cambios posible, hasta que sale cada uno de los otros esquemas. Por ejemplo, a un intermedio con 3 días le faltan nivel avanzado y 4 días o más para recibir Push/Pull/Legs. Nunca se propone dormir menos ni tener más estrés, y se respetan los bloqueos de seguridad.
+
+La traza completa, con todas las reglas que se dispararon, sigue disponible en la app y en el PDF.
 
 ## Plan en PDF
 Cuando el plan se genera, el botón **Descargar plan en PDF** baja un documento A4 con el perfil cargado, los cuidados por condiciones de salud, la pauta nutricional con calorías y macronutrientes, las recomendaciones de descanso, el esquema y la rutina de cada día con sus reemplazos, y la traza de reglas que se dispararon. Lo arma `utils/pdf_generator.py` con reportlab, a partir de los mismos datos que muestra la app. El mismo plan genera siempre el mismo archivo, y los números van con formato argentino (2.271 kcal, 70,5 kg). Si el motor bloquea el plan por seguridad, no se ofrece la descarga.

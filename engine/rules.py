@@ -1,14 +1,16 @@
 # engine/rules.py El motor implementa las +20 reglas lógicas requeridas, usando encadenamiento hacia adelante, saliencia, exlusión de ejercicios y bloqueo preventivo de seguridad
 
 
-from experta import KnowledgeEngine, Rule, MATCH, NOT, AS, TEST, P, W
+from experta import Rule, MATCH, NOT, AS, TEST, P, W
 from .facts import (
     Usuario, RestriccionSalud, RestriccionNutricional, EvaluacionFisica,
     PerfilBiomecanico, EsquemaBase, EstrategiaNutricional,
     PrescripcionEntrenamiento, PrescripcionNutricional, AlertaSeguridad, Justificacion,
     FatigaAcumulada, VolumenAjustado, Recomendacion, AutorizacionMedica, BajoPeso, CondicionControlada,
 )
+from .explicacion import MotorExplicable
 
+EDAD_RECUPERACION = 40          # años: desde esta edad, la capacidad de recuperación baja
 SUENO_MINIMO_RECUPERACION = 6   # horas: por debajo, la recuperación queda comprometida
 SUENO_RECOMENDADO = 7           # horas: por debajo, se recomienda dormir más
 
@@ -54,7 +56,7 @@ def imc(peso, altura_cm):
     return peso / (altura_cm / 100) ** 2
 
 
-class MotorFitnessNutricion(KnowledgeEngine):
+class MotorFitnessNutricion(MotorExplicable):
 
     # =========================================================================
     # REGLAS DE SEGURIDAD (Saliencia 100)
@@ -148,17 +150,22 @@ class MotorFitnessNutricion(KnowledgeEngine):
     # =========================================================================
     # NIVEL 1: DIAGNÓSTICO FÍSICO Y BIOMECÁNICO (Saliencia 90)
     # =========================================================================
-    @Rule(Usuario(edad=MATCH.e, actividad=MATCH.act), TEST(lambda e, act: e < 40 and act in ['moderado', 'fuerte']), NOT(FatigaAcumulada()), salience=90)
+    @Rule(Usuario(edad=MATCH.e, actividad=MATCH.act), TEST(lambda e, act: e < EDAD_RECUPERACION and act in ['moderado', 'fuerte']), NOT(FatigaAcumulada()), salience=90)
     def r03_diag_recuperacion_alta(self, e, act):
         self.declare(EvaluacionFisica(capacidad_recuperacion='alta'))
         self.declare(Justificacion(regla="R03", motivo="Capacidad de recuperación alta inferida por edad menor a 40 y vida activa."))
 
-    @Rule(Usuario(edad=MATCH.e, actividad=MATCH.act), TEST(lambda e, act: e >= 40 or act == 'sedentario'), salience=90)
+    @Rule(Usuario(edad=MATCH.e, actividad=MATCH.act), TEST(lambda e, act: e >= EDAD_RECUPERACION or act == 'sedentario'), salience=90)
     def r04_diag_recuperacion_baja(self, e, act):
         self.declare(EvaluacionFisica(capacidad_recuperacion='baja'))
-        self.declare(Justificacion(regla="R04", motivo="Capacidad de recuperación adaptada (baja/moderada) inferida por edad o sedentarismo."))
+        causas = []
+        if e >= EDAD_RECUPERACION:
+            causas.append(f"tener {EDAD_RECUPERACION} años o más")
+        if act == 'sedentario':
+            causas.append("una vida diaria sedentaria")
+        self.declare(Justificacion(regla="R04", motivo=f"Capacidad de recuperación baja por {' y '.join(causas)}."))
 
-    @Rule(Usuario(edad=MATCH.e, actividad='ligero'), TEST(lambda e: e < 40), NOT(FatigaAcumulada()), salience=90)
+    @Rule(Usuario(edad=MATCH.e, actividad='ligero'), TEST(lambda e: e < EDAD_RECUPERACION), NOT(FatigaAcumulada()), salience=90)
     def r03b_diag_recuperacion_moderada(self, e):
         self.declare(EvaluacionFisica(capacidad_recuperacion='moderada'))
         self.declare(Justificacion(regla="R03b", motivo="Capacidad de recuperación moderada inferida por edad menor a 40 con actividad diaria ligera."))
