@@ -9,8 +9,9 @@ from streamlit.testing.v1 import AppTest
 
 from engine.alimentos import ALIMENTOS
 from engine.calculations import calcular_metabolismo
-from engine.menu import CALORIAS_MINIMAS, COMIDAS, EXCLUYE, SUPLEMENTO, armar_menu
+from engine.menu import CALORIAS_MINIMAS, EXCLUYE, armar_menu
 from engine.plan import armar_plan
+from engine.platos import COMIDAS, PLATOS, SUPLEMENTO
 from tests.test_motor import MOTOR, PERFIL_BASE
 from utils.pdf_generator import generar_pdf
 
@@ -31,8 +32,12 @@ def metabolismo(kcal, proteinas=None):
             'carbos_g': round((kcal - proteinas * 4 - grasas * 9) / 4)}
 
 
-def alimentos(menu):
-    return [(POR_NOMBRE[nombre], porcion) for c in menu['comidas'] for nombre, porcion in c['alimentos']]
+def menu_de(m, dieta=(), enfoque='energetico'):
+    return armar_menu(m, dieta, [{'accion': 'elegir', 'enfoque': enfoque, 'texto': 'motivo'}])
+
+
+def alimentos(opcion):
+    return [(POR_NOMBRE[nombre], porcion) for c in opcion['comidas'] for nombre, porcion in c['alimentos']]
 
 
 def gramos(porcion):
@@ -50,7 +55,8 @@ class TestTabla(unittest.TestCase):
                 self.assertLess(abs(calculadas - a.kcal), max(12, a.kcal * 0.15))
 
     def test_cada_alimento_se_usa_y_tiene_su_codigo(self):
-        usados = {c for lugares in COMIDAS.values() for claves, *_ in lugares for c in claves}
+        platos = [p for dias in PLATOS.values() for dia in dias for opciones in dia.values() for p in opciones]
+        usados = {c for p in platos for claves, *_ in p.ingredientes for c in claves}
         usados |= {c for claves, *_ in SUPLEMENTO.values() for c in claves}
         self.assertEqual(usados, set(ALIMENTOS))
         self.assertEqual(len({a.fdc for a in ALIMENTOS.values()}), len(ALIMENTOS))
@@ -59,46 +65,87 @@ class TestTabla(unittest.TestCase):
 class TestMenu(unittest.TestCase):
 
     def test_ninguna_combinacion_incluye_algo_prohibido(self):
-        for dieta, kcal in itertools.product(DIETAS, [1200, 2200, 4500]):
-            with self.subTest(dieta=dieta, kcal=kcal):
+        for enfoque, dieta, kcal in itertools.product(PLATOS, DIETAS, [1200, 2200, 4500]):
+            with self.subTest(enfoque=enfoque, dieta=dieta, kcal=kcal):
                 prohibido = set().union(*(EXCLUYE[r] for r in dieta))
-                menu = armar_menu(metabolismo(kcal), dieta)
-                self.assertFalse([a.nombre for a, _ in alimentos(menu) if a.contiene & prohibido])
-                self.assertEqual([c['nombre'] for c in menu['comidas']], list(COMIDAS))
-                self.assertTrue(all(len(c['alimentos']) >= 3 for c in menu['comidas']))
+                opciones = menu_de(metabolismo(kcal), dieta, enfoque)['opciones']
+                self.assertEqual(len(opciones), 2)
+                for opcion in opciones:
+                    usados = alimentos(opcion)
+                    self.assertFalse([a.nombre for a, _ in usados if a.contiene & prohibido])
+                    self.assertEqual(len(usados), len({(c['nombre'], n) for c in opcion['comidas'] for n, _ in c['alimentos']}))
+                    self.assertEqual([c['nombre'] for c in opcion['comidas']], list(COMIDAS))
+                    self.assertTrue(all(len(c['alimentos']) >= 3 for c in opcion['comidas']))
+
+    def test_las_dos_opciones_tienen_platos_distintos(self):
+        for enfoque, dieta in itertools.product(PLATOS, DIETAS):
+            with self.subTest(enfoque=enfoque, dieta=dieta):
+                primera, segunda = menu_de(metabolismo(2200), dieta, enfoque)['opciones']
+                self.assertFalse({c['plato'] for c in primera['comidas']} & {c['plato'] for c in segunda['comidas']})
+
+    def test_el_nombre_del_plato_coincide_con_lo_que_lleva(self):
+        cortos = {a.corto for a in ALIMENTOS.values()} - {'proteína de soja'}
+        for enfoque, dieta, kcal in itertools.product(PLATOS, DIETAS, [1250, 3000]):
+            for opcion in menu_de(metabolismo(kcal), dieta, enfoque)['opciones']:
+                for comida in opcion['comidas']:
+                    lleva = ' '.join(POR_NOMBRE[n].corto for n, _ in comida['alimentos'])
+                    nombrados = [c for c in cortos if re.search(rf'\b{c}\b', comida['plato'].lower())]
+                    with self.subTest(plato=comida['plato']):
+                        self.assertTrue(nombrados)
+                        self.assertFalse([c for c in nombrados if c not in lleva])
+                        self.assertNotIn('{', comida['plato'])
+                        self.assertTrue(comida['preparacion'].endswith('.'))
 
     def test_lo_que_se_muestra_suma_los_totales(self):
-        menu = armar_menu(metabolismo(2300), ['vegetarianismo'])
-        for nutriente, total in menu['totales'].items():
-            suma = sum(getattr(a, nutriente) * gramos(p) / 100 for a, p in alimentos(menu))
-            self.assertAlmostEqual(suma, total, delta=0.51)
-        self.assertAlmostEqual(sum(c['calorias'] for c in menu['comidas']), menu['totales']['kcal'], delta=2)
+        for opcion in menu_de(metabolismo(2300), ['vegetarianismo'])['opciones']:
+            totales = opcion['totales']
+            for nutriente in ('kcal', 'proteinas', 'carbos', 'grasas', 'fibra'):
+                suma = sum(getattr(a, nutriente) * gramos(p) / 100 for a, p in alimentos(opcion))
+                self.assertAlmostEqual(suma, totales[nutriente], delta=0.51)
+            self.assertEqual(sum(gramos(p) for a, p in alimentos(opcion) if a.vegetal), totales['vegetales'])
+            self.assertAlmostEqual(sum(c['calorias'] for c in opcion['comidas']), totales['kcal'], delta=3)
+            self.assertAlmostEqual(sum(c['proteinas'] for c in opcion['comidas']), totales['proteinas'], delta=3)
 
-    def test_se_acerca_al_objetivo_o_lo_avisa(self):
-        perfiles = itertools.product(['Masculino', 'Femenino'], [(50, 160), (75, 172), (110, 180)], [20, 60],
-                                     ['sedentario', 'fuerte'], ['hipertrofia', 'perdidagrasa'])
-        casos = avisos = 0
-        for (sexo, (peso, altura), edad, actividad, objetivo), dieta in itertools.product(
-                perfiles, [(), ('vegetarianismo',), ('veganismo', 'celiaquia'), ('lactosa',)]):
+    def test_se_acerca_al_objetivo_y_reparte_la_proteina(self):
+        personas = [(50, 160), (75, 172), (110, 180)]
+        perfiles = itertools.product(['Masculino', 'Femenino'], personas, [20, 60], ['sedentario', 'fuerte'],
+                                     [('hipertrofia', 'energetico'), ('perdidagrasa', 'saciante')],
+                                     [(), ('vegetarianismo',), ('veganismo', 'celiaquia'), ('lactosa',)])
+        casos = avisos = cortas = 0
+        for sexo, (peso, altura), edad, actividad, (objetivo, enfoque), dieta in perfiles:
             m = calcular_metabolismo(edad, peso, altura, sexo, actividad, objetivo)
-            menu = armar_menu(m, dieta)
-            if menu['derivacion']:
-                continue
-            casos += 1
-            with self.subTest(sexo=sexo, peso=peso, edad=edad, actividad=actividad, objetivo=objetivo, dieta=dieta):
-                t = menu['totales']
-                self.assertLess(abs(t['kcal'] / m['calorias_target'] - 1), 0.08)
-                lejos = any(abs(t[n] / m[c] - 1) > 0.11 for n, c in
-                            [('proteinas', 'proteinas_g'), ('carbos', 'carbos_g'), ('grasas', 'grasas_g')])
-                if menu['notas']:
-                    avisos += 1
-                else:
-                    self.assertFalse(lejos)
-        self.assertGreater(casos, 150)
+            for opcion in menu_de(m, dieta, enfoque)['opciones']:
+                casos += 1
+                with self.subTest(sexo=sexo, peso=peso, edad=edad, actividad=actividad, objetivo=objetivo, dieta=dieta):
+                    t = opcion['totales']
+                    self.assertLess(abs(t['kcal'] / m['calorias_target'] - 1), 0.05)
+                    lejos = any(abs(t[n] / m[c] - 1) > 0.11 for n, c in
+                                [('proteinas', 'proteinas_g'), ('carbos', 'carbos_g'), ('grasas', 'grasas_g')])
+                    if opcion['notas']:
+                        avisos += 1
+                    else:
+                        self.assertFalse(lejos)
+                    # Mínimos diarios de la OMS: 400 g de frutas y verduras y 25 g de fibra (con poca comida, algo menos)
+                    self.assertGreaterEqual(t['vegetales'], 400)
+                    self.assertGreaterEqual(t['fibra'], 25 if m['calorias_target'] >= 1800 else 20)
+                    # Al menos 0,25 g de proteína por kilo en cada comida (ISSN, 2017)
+                    referencia = min(peso, 25 * (altura / 100) ** 2)
+                    cortas += min(c['proteinas'] for c in opcion['comidas']) < 0.25 * referencia
+        self.assertGreater(casos, 300)
         self.assertLess(avisos / casos, 0.10)
+        self.assertLess(cortas / casos, 0.03)
+
+    def test_los_platos_para_bajar_de_peso_llenan_mas(self):
+        def calorias_por_gramo(enfoque, dieta):
+            solidos = [(a, gramos(p)) for o in menu_de(metabolismo(2000), dieta, enfoque)['opciones']
+                       for a, p in alimentos(o) if a.medida != 'ml']
+            return sum(a.kcal * g / 100 for a, g in solidos) / sum(g for _, g in solidos)
+        for dieta in DIETAS:
+            with self.subTest(dieta=dieta):
+                self.assertLess(calorias_por_gramo('saciante', dieta), calorias_por_gramo('energetico', dieta))
 
     def test_mas_calorias_dan_mas_comida(self):
-        totales = [armar_menu(metabolismo(k))['totales']['kcal'] for k in (1400, 2000, 2600, 3200)]
+        totales = [armar_menu(metabolismo(k))['opciones'][0]['totales']['kcal'] for k in (1400, 2000, 2600, 3200)]
         self.assertEqual(totales, sorted(set(totales)))
 
     def test_los_mismos_datos_dan_el_mismo_menu(self):
@@ -106,11 +153,11 @@ class TestMenu(unittest.TestCase):
 
     def test_unidades_legibles(self):
         porciones = [p for k in range(1200, 4600, 300) for d in ((), ('veganismo', 'celiaquia'))
-                     for _, p in alimentos(armar_menu(metabolismo(k), d))]
+                     for o in armar_menu(metabolismo(k), d)['opciones'] for _, p in alimentos(o)]
         self.assertTrue({'½ unidad (60 g)', '1 unidad (120 g)'} & set(porciones))
         for p in porciones:
             self.assertRegex(p, r'^(\d+ (g|ml)|(\d*½|\d+) \w+ \(\d+ g\))$')
-            self.assertNotRegex(p, r'^1 (unidades|cucharaditas|rebanadas)|^([2-9]|\d\d+) (unidad|cucharadita|rebanada) ')
+            self.assertNotRegex(p, r'^1 (unidades|cucharaditas|rebanadas|claras)|^([2-9]|\d\d+) (unidad|cucharadita|rebanada|clara) ')
 
     def test_por_debajo_del_minimo_de_calorias_deriva(self):
         self.assertTrue(armar_menu(metabolismo(CALORIAS_MINIMAS - 1))['derivacion'])
@@ -119,11 +166,25 @@ class TestMenu(unittest.TestCase):
 
 class TestReglas(unittest.TestCase):
 
+    def test_el_objetivo_decide_los_platos(self):
+        for cambios, regla, plato in [(dict(objetivo='perdidagrasa'), 'R54', 'Omelette'), (dict(objetivo='hipertrofia'), 'R55', 'Avena'),
+                                      (dict(objetivo='fuerza'), 'R55', 'Avena'), (dict(objetivo='mantenimiento'), 'R55', 'Avena')]:
+            with self.subTest(cambios):
+                p = plan(**cambios)
+                self.assertEqual({r for r, _ in p['traza']} & {'R54', 'R55'}, {regla})
+                self.assertTrue(p['menu']['enfoque'])
+                self.assertIn(plato, p['menu']['opciones'][0]['comidas'][0]['plato'])
+
+    def test_con_bajo_peso_no_se_eligen_platos_para_adelgazar(self):
+        p = plan(objetivo='perdidagrasa', peso=55, altura=175)
+        self.assertIn('R55', {r for r, _ in p['traza']})
+
     def test_las_condiciones_que_dependen_de_la_dieta_derivan(self):
         for condicion in ['diabetes', 'enfermedad_cardiaca', 'otra_condicion']:
             with self.subTest(condicion):
                 p = plan([condicion], autorizado=True)
-                self.assertEqual(p['menu']['comidas'], [])
+                self.assertEqual(p['menu']['opciones'], [])
+                self.assertFalse({r for r, _ in p['traza']} & {'R54', 'R55'})
                 self.assertIn('nutricionista', p['menu']['derivacion'][0])
                 self.assertIn('R46', [r for r, _ in p['traza']])
 
@@ -132,11 +193,11 @@ class TestReglas(unittest.TestCase):
 
     def test_la_presion_alta_avisa_por_la_sal(self):
         menu = plan(['hipertension'], autorizado=True)['menu']
-        self.assertTrue(menu['comidas'])
+        self.assertTrue(menu['opciones'])
         self.assertIn('sal', menu['notas'][0])
 
     def test_la_presion_alta_no_anula_la_derivacion_por_diabetes(self):
-        self.assertEqual(plan(['hipertension', 'diabetes'], autorizado=True)['menu']['comidas'], [])
+        self.assertEqual(plan(['hipertension', 'diabetes'], autorizado=True)['menu']['opciones'], [])
 
     def test_celiaquia_avisa_por_los_envasados(self):
         self.assertTrue(any('TACC' in n for n in plan(nutricion=['celiaquia'])['menu']['notas']))
@@ -166,11 +227,13 @@ class TestPantalla(unittest.TestCase):
         self.assertEqual(len(app.exception), 0)
         return app
 
-    def test_muestra_las_cuatro_comidas_y_los_totales(self):
+    def test_muestra_las_dos_opciones_con_sus_platos(self):
         app = self._generar('ninguna')
         texto = ' '.join(m.value for m in app.markdown)
         for comida in COMIDAS:
-            self.assertIn(f'**{comida}** · ', texto)
+            self.assertEqual(texto.count(f'**{comida}: '), 2)
+        self.assertEqual([t.label for t in app.tabs][:2], ['Opción 1', 'Opción 2'])
+        self.assertTrue(any('fibra' in c.value for c in app.caption))
         self.assertTrue(any(c.value.startswith('Suma ') for c in app.caption))
         self.assertTrue(any('alergia' in c.value for c in app.caption))
 
@@ -183,7 +246,7 @@ class TestPantalla(unittest.TestCase):
 
     def test_con_diabetes_deriva_en_lugar_de_mostrar_comidas(self):
         app = self._generar('diabetes', 'autorizado')
-        self.assertNotIn('**Desayuno**', ' '.join(m.value for m in app.markdown))
+        self.assertNotIn('**Desayuno', ' '.join(m.value for m in app.markdown))
         self.assertTrue(any('nutricionista' in i.value for i in app.info))
 
 

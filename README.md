@@ -123,6 +123,8 @@ El sistema cuenta con más de 20 reglas organizadas en 3 niveles de encadenamien
 | **R51** | Progresión | Principiante, si no se aplicó ninguna anterior | Ciclo de 6 semanas, con aumentos graduales. |
 | **R52** | Progresión | Intermedio o avanzado, si no se aplicó ninguna anterior | Ciclo de 5 semanas. |
 | **R53** | Progresión | Restricción lumbar, de hombro, de rodilla o de muñeca | El peso sube como mucho un 5 %, siempre con 3 repeticiones en reserva. |
+| **R54** | Menú | Déficit calórico, si no se aplicó R46 | Platos que llenan con menos calorías. |
+| **R55** | Menú | Mantenimiento o superávit calórico, si no se aplicó R46 | Platos con más energía para entrenar. |
 | **R35** | Recomendación | Sueño < 7 h | Dormir de 7 a 9 horas y hábitos de higiene del sueño. |
 | **R36** | Recomendación | Estrés alto | Actividad de baja intensidad, entrenar lejos del fallo y no sumar volumen. |
 
@@ -168,7 +170,18 @@ Los textos de esta sección salen del motor y no están escritos para cada perfi
 La traza completa, con todas las reglas que se dispararon, sigue disponible en la app y en el PDF.
 
 ## Menú de ejemplo
-El plan incluye un menú de un día con cuatro comidas y porciones en gramos y medidas caseras. `engine/menu.py` elige los alimentos que admiten las restricciones cargadas (celiaquía, vegetarianismo, veganismo e intolerancia a la lactosa, también combinadas) y ajusta las porciones para acercarse a las calorías y los macronutrientes. Muestra cuánto suma el menú al lado del objetivo y avisa si algún macronutriente queda a más del 10 %.
+El plan incluye dos opciones de un día completo, con cuatro comidas. Cada plato lleva nombre, porciones en gramos y medidas caseras, cómo prepararlo y cuánta proteína aporta. El motor decide qué tipo de platos corresponde según la estrategia calórica:
+* **Para bajar de peso (R54):** mucha verdura, legumbres, fruta entera y proteína magra. Por ejemplo, omelette de espinaca, ensalada de pollo y garbanzos o merluza con calabaza y brócoli.
+* **Para ganar músculo, fuerza o mantenerse (R55):** más cereales, papa, batata y fruta. Por ejemplo, avena con banana y pasta de maní, bowl de arroz integral con carne magra o fideos con pollo.
+
+Los platos están en `engine/platos.py`. `engine/menu.py` elige los que admiten las restricciones cargadas (celiaquía, vegetarianismo, veganismo e intolerancia a la lactosa, también combinadas) y ajusta las porciones para acercarse a las calorías y los macronutrientes, con la proteína repartida entre las comidas. Muestra cuánto suma cada opción al lado del objetivo, con la fibra y las frutas y verduras, y avisa si algún macronutriente queda a más del 10 %.
+
+En qué se basa:
+* **Proteína en cada comida:** alrededor de 0,25 g por kilo, o de 20 a 40 g, repartidos cada 3 o 4 horas ([ISSN, 2017](https://pubmed.ncbi.nlm.nih.gov/28642676/)). Otra revisión apunta a 0,4 g por kilo en cuatro comidas ([Schoenfeld y Aragon, 2018](https://pubmed.ncbi.nlm.nih.gov/29497353/)).
+* **Platos con pocas calorías por gramo para bajar de peso:** en 38 ensayos, las personas comieron unas 223 kcal menos con la misma cantidad de comida ([metaanálisis de 2023](https://pubmed.ncbi.nlm.nih.gov/36460778/)).
+* **Frutas, verduras y fibra:** al menos 400 g y 25 g por día ([OMS](https://www.who.int/news-room/fact-sheets/detail/healthy-diet)). Con menos de 1.800 kcal, la fibra puede quedar un poco por debajo.
+
+La elección de los platos y las porciones de partida son criterio del proyecto, y no los revisó un nutricionista.
 
 Los valores nutricionales están en `engine/alimentos.py` y salen de [USDA FoodData Central](https://fdc.nal.usda.gov), base SR Legacy, de dominio público; cada alimento lleva su código para poder consultarlo. Son valores de Estados Unidos, así que un producto argentino puede variar un poco.
 

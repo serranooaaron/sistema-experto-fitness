@@ -1,11 +1,14 @@
 # engine/menu.py
-# Arma un menú de ejemplo de un día: elige los alimentos que admiten las restricciones y ajusta
-# las porciones para acercarse a las calorías y los macronutrientes calculados.
+# Arma el menú de ejemplo: elige los platos según el objetivo y las restricciones, y ajusta las porciones
+# para acercarse a las calorías y los macronutrientes calculados, con la proteína repartida en el día.
 
-from itertools import permutations
+from itertools import combinations
+
+import numpy as np
 
 from utils.helpers import numero_es_ar
 from .alimentos import ALIMENTOS
+from .platos import COMIDAS, PLATOS, SUPLEMENTO
 from .routine import enumerar
 
 # Por debajo de esto no se muestra un menú. Es un criterio propio y prudente: con tan poca comida
@@ -20,115 +23,74 @@ EXCLUYE = {
     'lactosa': {'lacteo'},
 }
 
-# Cada comida: (opciones en orden de preferencia, porción de partida, mínimo, máximo), en gramos.
-# Se usa la primera opción que admitan las restricciones; si no hay ninguna, el lugar queda vacío.
-# Una porción mínima de 0 significa que el alimento puede no aparecer.
-COMIDAS = {
-    'Desayuno': [
-        (('leche', 'bebida_soja'), 250, 200, 400),
-        (('avena', 'galletas_arroz'), 50, 20, 150),
-        (('huevo',), 50, 0, 150),
-        (('banana',), 120, 60, 240),
-        (('nueces',), 15, 0, 50),
-    ],
-    'Almuerzo': [
-        (('pollo', 'tofu'), 150, 80, 300),
-        (('arroz',), 180, 60, 500),
-        (('tomate',), 100, 100, 150),
-        (('zanahoria',), 50, 50, 100),
-        (('aceite',), 10, 5, 25),
-    ],
-    'Merienda': [
-        (('yogur', 'bebida_soja'), 200, 150, 400),
-        (('pan', 'galletas_arroz'), 60, 27, 180),
-        (('manzana',), 180, 90, 360),
-        (('mani',), 10, 0, 40),
-    ],
-    'Cena': [
-        (('pescado', 'lentejas'), 150, 80, 300),
-        (('papa',), 200, 50, 600),
-        (('brocoli',), 150, 100, 200),
-        (('aceite',), 10, 5, 25),
-    ],
-}
-
-# Sin carne, la proteína en polvo completa lo que no alcanzan a cubrir los demás alimentos
-SUPLEMENTO = {'Desayuno': (('proteina_soja',), 0, 0, 60), 'Merienda': (('proteina_soja',), 0, 0, 60)}
-
 NUTRIENTES = ('kcal', 'proteinas', 'carbos', 'grasas')
 ENERGIA = {'kcal': 1, 'proteinas': 4, 'carbos': 4, 'grasas': 9}  # lleva los desvíos a calorías para compararlos
 DESVIO_ACEPTABLE = 0.10  # si un macronutriente queda más lejos que esto, el menú lo avisa
-PESO_EQUILIBRIO = 25  # cuánto cuesta, en calorías, duplicar una porción respecto de la de partida
+PESO_EQUILIBRIO = 15  # cuánto cuesta, en calorías, duplicar una porción respecto de la de partida
+PESO_REPARTO = 0.4  # cuánto pesa repartir la proteína en partes iguales frente a acertar los totales del día
 
 
-def _lugares(tipos):
-    """Lista de (comida, clave del alimento, partida, mínimo, máximo) que respeta las restricciones."""
-    prohibido = set().union(*(EXCLUYE[t] for t in tipos if t in EXCLUYE))
-    lugares = []
-    for comida, opciones in COMIDAS.items():
-        if 'carne' in prohibido and comida in SUPLEMENTO:
-            opciones = [*opciones, SUPLEMENTO[comida]]
-        for claves, partida, minimo, maximo in opciones:
+def _elegir(platos, prohibido):
+    """El primer plato que admiten las restricciones, con sus lugares: (alimento, partida, mínimo, máximo)."""
+    for plato in platos:
+        lugares = []
+        for claves, *porciones in plato.ingredientes:
             clave = next((c for c in claves if not ALIMENTOS[c].contiene & prohibido), None)
             if clave:
-                lugares.append((comida, clave, partida, minimo, maximo))
-    return lugares
+                lugares.append((ALIMENTOS[clave], *porciones))
+            elif porciones[1]:  # falta un ingrediente que el plato necesita: se prueba con el siguiente
+                break
+        else:
+            nombre = plato.nombre.format(*(a.corto for a, *_ in lugares))
+            return nombre[0].upper() + nombre[1:], plato.preparacion, lugares
+    raise ValueError(f"Ningún plato admite estas restricciones: {sorted(prohibido)}")
 
 
 def _ajustar(lugares, objetivo):
-    """Porciones, en pasos de cada alimento, que más se acercan al objetivo sin desarmar el menú.
+    """Porciones, en pasos de cada alimento, que más se acercan al objetivo sin desarmar los platos.
 
-    Parte de las porciones de referencia escaladas a las calorías y cambia de a uno o dos alimentos
-    por vez mientras mejore. Es determinista: los mismos datos dan siempre el mismo menú.
+    lugares: lista de (comida, alimento, partida, mínimo, máximo)
+
+    Es un problema de mínimos cuadrados con porciones enteras. Cada fila mide un desvío, en calorías: los
+    totales del día, la proteína de cada comida y cuánto se aleja cada porción de la de partida. Cambia de a
+    uno o dos alimentos por vez mientras mejore. Es determinista: los mismos datos dan siempre el mismo menú.
     """
-    alimentos = [ALIMENTOS[clave] for _, clave, *_ in lugares]
-    minimos = [-(-minimo // a.paso) for a, (_, _, _, minimo, _) in zip(alimentos, lugares)]
-    maximos = [maximo // a.paso for a, (*_, maximo) in zip(alimentos, lugares)]
-    # Aporte de un paso de cada alimento, en calorías
-    aportes = [[getattr(a, n) * a.paso / 100 * ENERGIA[n] for n in NUTRIENTES] for a in alimentos]
-
-    base = sum(ALIMENTOS[clave].kcal * partida / 100 for _, clave, partida, *_ in lugares)
-    escala = objetivo['kcal'] / base
-    ideales = [partida * escala / a.paso for a, (_, _, partida, *_) in zip(alimentos, lugares)]
-    porciones = [min(max(round(i), lo), hi) for i, lo, hi in zip(ideales, minimos, maximos)]
-    desvio = [sum(p * ap[k] for p, ap in zip(porciones, aportes)) - objetivo[n] * ENERGIA[n]
-              for k, n in enumerate(NUTRIENTES)]
-
+    pasos = np.array([a.paso for _, a, *_ in lugares])
+    partidas, minimos, maximos = (np.array(columna) for columna in zip(*(l[2:] for l in lugares)))
+    minimos, maximos = -(-minimos // pasos), maximos // pasos
+    energia = np.array([[getattr(a, n) * a.paso / 100 * ENERGIA[n] for _, a, *_ in lugares] for n in NUTRIENTES])
+    escala = objetivo['kcal'] / sum(a.kcal * partida / 100 for _, a, partida, *_ in lugares)
+    ideales = partidas * escala / pasos
     # Lo que parte de cero (la proteína en polvo) se mide contra la mitad de su máximo
-    referencias = [ideal or maximo / 2 for ideal, maximo in zip(ideales, maximos)]
+    referencias = np.where(ideales > 0, ideales, maximos / 2)
 
-    def desequilibrio(i, porcion):
-        return ((porcion - ideales[i]) / referencias[i] * PESO_EQUILIBRIO) ** 2
+    reparto = [np.where([comida == nombre for comida, *_ in lugares], energia[1], 0) * PESO_REPARTO for nombre in COMIDAS]
+    filas = np.vstack([energia, reparto, np.diag(PESO_EQUILIBRIO / referencias)])
+    metas = np.concatenate([[objetivo[n] * ENERGIA[n] for n in NUTRIENTES],
+                            [objetivo['proteinas'] * 4 / len(COMIDAS) * PESO_REPARTO] * len(COMIDAS),
+                            ideales * PESO_EQUILIBRIO / referencias])
 
-    cambios = [((i, s),) for i in range(len(lugares)) for s in (1, -1)]
-    cambios += [((i, s), (j, t)) for i, j in permutations(range(len(lugares)), 2) if i < j
-                for s in (1, -1) for t in (1, -1)]
+    uno = np.eye(len(lugares), dtype=int)
+    cambios = np.array([s * uno[i] for i in range(len(lugares)) for s in (1, -1)]
+                       + [s * uno[i] + t * uno[j] for i, j in combinations(range(len(lugares)), 2)
+                          for s in (1, -1) for t in (1, -1)])
+    efectos = cambios @ filas.T
+    propios = (efectos ** 2).sum(axis=1)
+
+    porciones = np.clip(np.round(ideales).astype(int), minimos, maximos)
     while True:
-        actual = sum(d * d for d in desvio)
-        mejor, mejora = None, 1e-6
-        for cambio in cambios:
-            if any(not minimos[i] <= porciones[i] + s <= maximos[i] for i, s in cambio):
-                continue
-            nuevo = 0
-            for k in range(len(NUTRIENTES)):
-                d = desvio[k]
-                for i, s in cambio:
-                    d += s * aportes[i][k]
-                nuevo += d * d
-            for i, s in cambio:
-                nuevo += desequilibrio(i, porciones[i] + s) - desequilibrio(i, porciones[i])
-            if actual - nuevo > mejora:
-                mejor, mejora = cambio, actual - nuevo
-        if mejor is None:
-            return porciones
-        for i, s in mejor:
-            porciones[i] += s
-            desvio = [d + s * ap for d, ap in zip(desvio, aportes[i])]
+        diferencia = 2 * efectos @ (filas @ porciones - metas) + propios
+        nuevas = porciones + cambios
+        diferencia[((nuevas < minimos) | (nuevas > maximos)).any(axis=1)] = np.inf
+        mejor = int(diferencia.argmin())
+        if diferencia[mejor] > -1e-6:
+            return [int(p) for p in porciones]
+        porciones = nuevas[mejor]
 
 
-def _nutrientes(porciones):
-    """Suma de nutrientes de una lista de (alimento, gramos)."""
-    return {n: sum(getattr(a, n) * g / 100 for a, g in porciones) for n in NUTRIENTES}
+def _sumar(porciones, nutriente):
+    """Suma de un nutriente en una lista de (alimento, pasos)."""
+    return sum(getattr(a, nutriente) * p * a.paso / 100 for a, p in porciones)
 
 
 def _porcion(alimento, pasos):
@@ -144,20 +106,59 @@ def _porcion(alimento, pasos):
     return f"{medida} ({gramos} g)"
 
 
+def _opcion(titulo, platos_del_dia, prohibido, objetivo):
+    """Un día completo: los platos elegidos, con sus porciones ajustadas."""
+    elegidos, lugares = {}, []
+    for comida in COMIDAS:
+        nombre, preparacion, propios = _elegir(platos_del_dia[comida], prohibido)
+        if prohibido & {'carne', 'lacteo'} and comida in SUPLEMENTO:
+            (clave,), *porciones = SUPLEMENTO[comida]
+            propios = [*propios, (ALIMENTOS[clave], *porciones)]
+        elegidos[comida] = nombre, preparacion
+        lugares += [(comida, *lugar) for lugar in propios]
+
+    todos = [(comida, a, p) for (comida, a, *_), p in zip(lugares, _ajustar(lugares, objetivo)) if p]
+    comidas = []
+    for comida, (nombre, preparacion) in elegidos.items():
+        propios = [(a, p) for c, a, p in todos if c == comida]
+        comidas.append({
+            'nombre': comida,
+            'plato': nombre,
+            'preparacion': preparacion,
+            'calorias': round(_sumar(propios, 'kcal')),
+            'proteinas': round(_sumar(propios, 'proteinas')),
+            'alimentos': [(a.nombre, _porcion(a, p)) for a, p in propios],
+        })
+
+    dia = [(a, p) for _, a, p in todos]
+    totales = {n: _sumar(dia, n) for n in (*NUTRIENTES, 'fibra')}
+    totales['vegetales'] = sum(p * a.paso for a, p in dia if a.vegetal)
+    lejos = [nombre for n, nombre in [('proteinas', 'proteínas'), ('carbos', 'carbohidratos'), ('grasas', 'grasas')]
+             if abs(totales[n] / objetivo[n] - 1) > DESVIO_ACEPTABLE]
+    return {
+        'titulo': titulo,
+        'comidas': comidas,
+        'totales': {n: round(v) for n, v in totales.items()},
+        'notas': [f"Con estos alimentos, esta opción no llega a ajustar bien {enumerar(lejos)}: "
+                  "tomala como referencia de las calorías."] if lejos else [],
+    }
+
+
 def _derivacion(textos):
-    return {'derivacion': textos, 'comidas': [], 'notas': []}
+    return {'derivacion': textos, 'enfoque': '', 'notas': [], 'opciones': []}
 
 
 def armar_menu(metabolismo, tipos=(), indicaciones=()):
-    """Menú de un día para las calorías y macros de calcular_metabolismo.
+    """Opciones de un día completo para las calorías y macros de calcular_metabolismo.
 
     tipos: restricciones alimentarias cargadas
     indicaciones: hechos IndicacionMenu que dejó el motor
     Devuelve un dict con
-        derivacion: por qué no hay menú; si trae algo, comidas viene vacío
-        comidas: lista de {'nombre', 'calorias', 'alimentos': [(alimento, porción)]}
-        totales: calorías y gramos de cada macronutriente que suma el menú
-        notas:   avisos que lo acompañan
+        derivacion: por qué no hay menú; si trae algo, opciones viene vacío
+        enfoque:    por qué se eligieron estos platos
+        notas:      avisos que acompañan a todas las opciones
+        opciones:   lista de {'titulo', 'comidas', 'totales', 'notas'}; cada comida lleva nombre, plato,
+                    preparacion, calorias, proteinas y alimentos: [(alimento, porción)]
     """
     derivaciones = [i['texto'] for i in indicaciones if i['accion'] == 'derivar']
     if derivaciones:
@@ -168,33 +169,23 @@ def armar_menu(metabolismo, tipos=(), indicaciones=()):
         return _derivacion([f"Tu objetivo queda por debajo de {numero_es_ar(CALORIAS_MINIMAS)} kcal. Con tan poca comida es "
                             "difícil cubrir vitaminas y minerales, así que conviene que el menú lo arme un nutricionista."])
 
-    lugares = _lugares(tipos)
-    elegidos = [(comida, ALIMENTOS[clave], pasos)
-                for (comida, clave, *_), pasos in zip(lugares, _ajustar(lugares, objetivo)) if pasos]
-    comidas = []
-    for nombre in COMIDAS:
-        propios = [(a, pasos) for comida, a, pasos in elegidos if comida == nombre]
-        comidas.append({
-            'nombre': nombre,
-            'calorias': round(_nutrientes([(a, p * a.paso) for a, p in propios])['kcal']),
-            'alimentos': [(a.nombre, _porcion(a, p)) for a, p in propios],
-        })
-    totales = _nutrientes([(a, p * a.paso) for _, a, p in elegidos])
-
-    notas = [i['texto'] for i in indicaciones if i['accion'] == 'avisar']
-    lejos = [nombre for n, nombre in [('proteinas', 'proteínas'), ('carbos', 'carbohidratos'), ('grasas', 'grasas')]
-             if abs(totales[n] / objetivo[n] - 1) > DESVIO_ACEPTABLE]
-    if lejos:
-        notas.append(f"Con estos alimentos, el menú no llega a ajustar bien {enumerar(lejos)}: "
-                     "tomalo como referencia de las calorías.")
-    return {'derivacion': [], 'comidas': comidas, 'totales': {n: round(v) for n, v in totales.items()}, 'notas': notas}
+    elegido = next((i for i in indicaciones if i['accion'] == 'elegir'), {'enfoque': 'energetico', 'texto': ''})
+    prohibido = set().union(*(EXCLUYE[t] for t in tipos if t in EXCLUYE))
+    return {
+        'derivacion': [],
+        'enfoque': elegido['texto'],
+        'notas': [i['texto'] for i in indicaciones if i['accion'] == 'avisar'],
+        'opciones': [_opcion(f"Opción {n}", dia, prohibido, objetivo)
+                     for n, dia in enumerate(PLATOS[elegido['enfoque']], start=1)],
+    }
 
 
-def texto_totales(menu, metabolismo):
-    """Compara lo que suma el menú con el objetivo, en una línea (la muestran la app y el PDF)."""
+def texto_totales(totales, metabolismo):
+    """Compara lo que suma una opción con el objetivo, en una línea (la muestran la app y el PDF)."""
     def linea(kcal, proteinas, carbos, grasas):
         return (f"{numero_es_ar(kcal)} kcal, {proteinas} g de proteínas, {carbos} g de carbohidratos "
                 f"y {grasas} g de grasas")
     m = metabolismo
-    return (f"Suma {linea(**menu['totales'])}. "
-            f"Tu objetivo: {linea(m['calorias_target'], m['proteinas_g'], m['carbos_g'], m['grasas_g'])}.")
+    return (f"Suma {linea(*(totales[n] for n in NUTRIENTES))}. "
+            f"Tu objetivo: {linea(m['calorias_target'], m['proteinas_g'], m['carbos_g'], m['grasas_g'])}. "
+            f"Trae {totales['fibra']} g de fibra y {numero_es_ar(totales['vegetales'])} g de frutas y verduras.")

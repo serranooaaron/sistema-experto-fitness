@@ -89,6 +89,11 @@ ENFOQUES = {
     'mantenimiento_calorico': 'Mantenimiento calórico',
 }
 
+ENFOQUES_MENU = {
+    'saciante': 'Platos que llenan con menos calorías',
+    'energetico': 'Platos con más energía para entrenar',
+}
+
 PERFILES = {
     'restriccion_axial': 'Restricción lumbar',
     'restriccion_overhead': 'Restricción de hombro',
@@ -117,7 +122,8 @@ DESCRIPCIONES = {
     PrescripcionEntrenamiento: _describir_entrenamiento,
     PrescripcionNutricional: lambda h: ['Pauta nutricional'],
     Progresion: lambda h: [f"Ciclo de {h['semanas']} semanas, a ritmo {h['ritmo']}"],
-    IndicacionMenu: lambda h: ['No se muestra un menú' if h['accion'] == 'derivar' else 'Aviso para el menú'],
+    IndicacionMenu: lambda h: [ENFOQUES_MENU[h['enfoque']] if h['accion'] == 'elegir' else
+                               'No se muestra un menú' if h['accion'] == 'derivar' else 'Aviso para el menú'],
     AlertaSeguridad: lambda h: ['No se arma un plan'],
     Recomendacion: lambda h: ['Cuidado de salud' if h.get('tema') == 'salud' else 'Consejo de descanso'],
 }

@@ -410,13 +410,23 @@ class MotorFitnessNutricion(MotorExplicable):
 
     @Rule(RestriccionSalud(tipo='hipertension'), NOT(AlertaSeguridad()), salience=30)
     def r47_menu_con_poca_sal(self):
-        self.declare(IndicacionMenu(accion='avisar', texto="Por la presión alta, cociná sin agregar sal y elegí los productos envasados con menos sodio."))
+        self.declare(IndicacionMenu(accion='avisar', texto="Por la presión alta, cociná sin agregar sal y elegí los productos envasados con menos sodio (pan, atún)."))
         self.declare(Justificacion(regla="R47", motivo="Con presión alta conviene limitar la sal."))
 
     @Rule(RestriccionNutricional(tipo='celiaquia'), NOT(AlertaSeguridad()), salience=30)
     def r48_menu_sin_tacc(self):
         self.declare(IndicacionMenu(accion='avisar', texto="Todos los productos envasados, también los que no llevan harina, tienen que tener el logo sin TACC o sin gluten."))
         self.declare(Justificacion(regla="R48", motivo="En celiaquía, un producto sin harina puede tener gluten por contaminación."))
+
+    @Rule(EstrategiaNutricional(enfoque='deficit_hipocalorico'), NOT(IndicacionMenu(accion='derivar')), NOT(AlertaSeguridad()), salience=29)
+    def r54_platos_saciantes(self):
+        self.declare(IndicacionMenu(accion='elegir', enfoque='saciante', texto="Platos con mucha verdura, legumbres, fruta entera y proteína magra: llenan más con menos calorías. La proteína va repartida en las cuatro comidas para cuidar el músculo mientras bajás de peso."))
+        self.declare(Justificacion(regla="R54", motivo="Para bajar de peso conviene elegir platos con pocas calorías por gramo y proteína en cada comida."))
+
+    @Rule(EstrategiaNutricional(enfoque=MATCH.enfoque), TEST(lambda enfoque: enfoque != 'deficit_hipocalorico'), NOT(IndicacionMenu(accion='derivar')), NOT(AlertaSeguridad()), salience=29)
+    def r55_platos_energeticos(self, enfoque):
+        self.declare(IndicacionMenu(accion='elegir', enfoque='energetico', texto="Platos con más cereales, papa, batata y fruta, para tener energía al entrenar. La proteína va repartida en las cuatro comidas para ayudar a recuperar y ganar músculo."))
+        self.declare(Justificacion(regla="R55", motivo="Sin déficit de calorías, los platos con más carbohidratos ayudan a rendir en el entrenamiento."))
 
     # --- Progresión: una sola por plan. Gana la primera que corresponde, de más cuidadosa a menos. ---
 

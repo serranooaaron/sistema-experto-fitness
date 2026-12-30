@@ -58,7 +58,7 @@ class Recomendacion(Fact):
     pass
 
 class IndicacionMenu(Fact):
-    """Qué hacer con el menú de ejemplo: accion='derivar' (no se muestra) o accion='avisar' (lo acompaña)"""
+    """Qué hacer con el menú de ejemplo: accion='derivar' (no se muestra), 'avisar' (lo acompaña) o 'elegir' (con qué enfoque de platos)"""
     pass
 
 class Progresion(Fact):

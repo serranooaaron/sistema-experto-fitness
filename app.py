@@ -132,15 +132,22 @@ def mostrar_menu(menu):
         for texto in menu['derivacion']:
             st.info(texto)
         return
+    st.markdown(menu['enfoque'])
     st.caption(AVISO_MENU)
     for nota in menu['notas']:
         st.info(nota)
-    # De a dos por fila: en el celular quedan en el orden del día
-    for i in range(0, len(menu['comidas']), 2):
-        for columna, comida in zip(st.columns(2), menu['comidas'][i:i + 2]):
-            columna.markdown(f"**{comida['nombre']}** · {comida['calorias']} kcal\n"
-                             + lista(f"{alimento}: **{porcion}**" for alimento, porcion in comida['alimentos']))
-    st.caption(menu['resumen'])
+    for pestania, opcion in zip(st.tabs([o['titulo'] for o in menu['opciones']]), menu['opciones']):
+        with pestania:
+            for nota in opcion['notas']:
+                st.info(nota)
+            # De a dos por fila: en el celular quedan en el orden del día
+            for i in range(0, len(opcion['comidas']), 2):
+                for columna, comida in zip(st.columns(2), opcion['comidas'][i:i + 2]):
+                    columna.markdown(f"**{comida['nombre']}: {comida['plato']}**  \n"
+                                     f"{comida['calorias']} kcal · {comida['proteinas']} g de proteínas\n"
+                                     + lista(f"{alimento}: **{porcion}**" for alimento, porcion in comida['alimentos']))
+                    columna.caption(comida['preparacion'])
+            st.caption(opcion['resumen'])
 
 
 def mostrar_sesiones(rutina):
