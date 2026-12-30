@@ -129,6 +129,20 @@ class TestNutricion(unittest.TestCase):
                 self.assertTrue(disparadas & {'R20', 'R25'}, 'falta la adaptación sin TACC')
                 self.assertNotIn('seitan', ' '.join(pautas(hechos)).lower())  # el seitán es gluten de trigo
 
+    def test_vegetariano_controla_b12_y_hierro_con_cualquier_objetivo(self):
+        for objetivo in ['hipertrofia', 'perdidagrasa', 'fuerza', 'mantenimiento']:
+            with self.subTest(objetivo=objetivo):
+                texto = ' '.join(pautas(inferir(nutricion=['vegetarianismo'], objetivo=objetivo)))
+                self.assertIn('controlar vitamina B12 y hierro', texto)
+
+    def test_celiaco_elige_productos_certificados_con_cualquier_objetivo(self):
+        for objetivo in ['hipertrofia', 'perdidagrasa', 'fuerza', 'mantenimiento']:
+            with self.subTest(objetivo=objetivo):
+                texto = ' '.join(pautas(inferir(nutricion=['celiaquia'], objetivo=objetivo)))
+                self.assertIn('elegir productos certificados', texto)
+                for cereal in ('trigo', 'cebada', 'centeno'):
+                    self.assertIn(cereal, texto)
+
     def test_vegetariano_nunca_recibe_proteina_animal_de_carne(self):
         for objetivo in ['hipertrofia', 'perdidagrasa', 'fuerza', 'mantenimiento']:
             with self.subTest(objetivo=objetivo):
