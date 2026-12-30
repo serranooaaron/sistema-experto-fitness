@@ -20,6 +20,7 @@ def _resumen(plan):
         'Series por semana': _rango(ejercicios * esquema['series_min'], ejercicios * esquema['series_max']),
         'Repeticiones': esquema['repeticiones'],
         'Descanso entre series': esquema['descanso'],
+        'Ciclo': f"{len(plan['progresion']['semanas'])} semanas",
         'Estrategia calórica': plan['estrategia'],
         'Calorías': f"{numero_es_ar(m['calorias_target'])} kcal",
         'Proteínas': f"{numero_es_ar(m['proteinas_g'])} g",

@@ -109,6 +109,21 @@ def mostrar_plan(plan, pdf):
             st.info(nota)
         mostrar_sesiones(plan['rutina'])
 
+    if plan['progresion']:
+        mostrar_progresion(plan['progresion'])
+
+
+def mostrar_progresion(progresion):
+    st.markdown("---")
+    st.subheader("📈 Progresión del ciclo")
+    st.caption("Qué buscar cada semana en los ejercicios con peso. «En reserva» son las repeticiones que todavía "
+               "podrías hacer al terminar la serie: no hace falta llegar al límite.")
+    tabla = pd.DataFrame(progresion['semanas']).drop(columns='descarga').set_index('semana')
+    tabla.index.name = None
+    st.table(tabla.rename(columns={'series': 'Series', 'repeticiones': 'Reps', 'reserva': 'En reserva'},
+                          index=lambda semana: f"Semana {semana}"))
+    st.markdown("\n".join(f"{i}. {paso}" for i, paso in enumerate(progresion['pasos'], start=1)))
+
 
 def mostrar_menu(menu):
     st.markdown("---")

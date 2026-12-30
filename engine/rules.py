@@ -7,7 +7,7 @@ from .facts import (
     PerfilBiomecanico, EsquemaBase, EstrategiaNutricional,
     PrescripcionEntrenamiento, PrescripcionNutricional, AlertaSeguridad, Justificacion,
     FatigaAcumulada, VolumenAjustado, Recomendacion, AutorizacionMedica, BajoPeso, CondicionControlada,
-    IndicacionMenu,
+    IndicacionMenu, Progresion,
 )
 from .explicacion import MotorExplicable
 
@@ -417,3 +417,30 @@ class MotorFitnessNutricion(MotorExplicable):
     def r48_menu_sin_tacc(self):
         self.declare(IndicacionMenu(accion='avisar', texto="Todos los productos envasados, también los que no llevan harina, tienen que tener el logo sin TACC o sin gluten."))
         self.declare(Justificacion(regla="R48", motivo="En celiaquía, un producto sin harina puede tener gluten por contaminación."))
+
+    # --- Progresión: una sola por plan. Gana la primera que corresponde, de más cuidadosa a menos. ---
+
+    @Rule(CondicionControlada(), NOT(Progresion()), NOT(AlertaSeguridad()), salience=28)
+    def r49_progresion_por_salud(self):
+        self.declare(Progresion(semanas=4, ritmo='cuidado'))
+        self.declare(Justificacion(regla="R49", motivo="Con una condición de salud se avanza de a poco, lejos del fallo y con descarga cada 4 semanas."))
+
+    @Rule(FatigaAcumulada(), NOT(Progresion()), NOT(AlertaSeguridad()), salience=27)
+    def r50_progresion_por_fatiga(self):
+        self.declare(Progresion(semanas=4, ritmo='cuidado'))
+        self.declare(Justificacion(regla="R50", motivo="Con poco sueño o estrés alto conviene descargar antes: cada 4 semanas."))
+
+    @Rule(Usuario(experiencia='principiante'), NOT(Progresion()), NOT(AlertaSeguridad()), salience=26)
+    def r51_progresion_principiante(self):
+        self.declare(Progresion(semanas=6, ritmo='gradual'))
+        self.declare(Justificacion(regla="R51", motivo="Un principiante entrena con menos carga y tarda más en acumular fatiga: la descarga llega a las 6 semanas."))
+
+    @Rule(Usuario(experiencia=MATCH.exp), TEST(lambda exp: exp != 'principiante'), NOT(Progresion()), NOT(AlertaSeguridad()), salience=25)
+    def r52_progresion_estandar(self, exp):
+        self.declare(Progresion(semanas=5, ritmo='normal'))
+        self.declare(Justificacion(regla="R52", motivo="Con más volumen y peso, cuatro semanas de avance y una de descarga."))
+
+    @Rule(AS.progresion << Progresion(ritmo=MATCH.ritmo), PerfilBiomecanico(), TEST(lambda ritmo: ritmo != 'cuidado'), NOT(AlertaSeguridad()), salience=24)
+    def r53_progresion_por_lesion(self, progresion, ritmo):
+        self.modify(progresion, ritmo='cuidado')
+        self.declare(Justificacion(regla="R53", motivo="Con una lesión o restricción, el peso sube como mucho un 5 % y se dejan siempre 3 repeticiones en reserva."))

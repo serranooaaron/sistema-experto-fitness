@@ -11,7 +11,7 @@ from utils.helpers import OBJETIVOS, RESTRICCIONES, numero_es_ar
 from .facts import (
     AlertaSeguridad, AutorizacionMedica, BajoPeso, CondicionControlada, EsquemaBase, EstrategiaNutricional,
     EvaluacionFisica, FatigaAcumulada, IndicacionMenu, Justificacion, PerfilBiomecanico, PrescripcionEntrenamiento,
-    PrescripcionNutricional, Recomendacion, RestriccionNutricional, RestriccionSalud, Usuario,
+    PrescripcionNutricional, Progresion, Recomendacion, RestriccionNutricional, RestriccionSalud, Usuario,
 )
 
 # premisas: hechos que activaron la regla; campos: datos del Usuario que la regla mira
@@ -116,6 +116,7 @@ DESCRIPCIONES = {
     EstrategiaNutricional: lambda h: [ENFOQUES[h['enfoque']]],
     PrescripcionEntrenamiento: _describir_entrenamiento,
     PrescripcionNutricional: lambda h: ['Pauta nutricional'],
+    Progresion: lambda h: [f"Ciclo de {h['semanas']} semanas, a ritmo {h['ritmo']}"],
     IndicacionMenu: lambda h: ['No se muestra un menú' if h['accion'] == 'derivar' else 'Aviso para el menú'],
     AlertaSeguridad: lambda h: ['No se arma un plan'],
     Recomendacion: lambda h: ['Cuidado de salud' if h.get('tema') == 'salud' else 'Consejo de descanso'],
@@ -135,6 +136,7 @@ GRUPOS = [
     ('Por qué no hay plan', lambda h: isinstance(h, AlertaSeguridad)),
     ('Plan de entrenamiento', lambda h: isinstance(h, PrescripcionEntrenamiento) and 'esquema' in h),
     ('Ejercicios reemplazados', lambda h: isinstance(h, PrescripcionEntrenamiento) and 'ejercicio_excluido' in h),
+    ('Progresión', lambda h: isinstance(h, Progresion)),
     ('Nutrición', lambda h: isinstance(h, PrescripcionNutricional)),
     ('Menú de ejemplo', lambda h: isinstance(h, IndicacionMenu)),
     ('Cuidados y descanso', lambda h: isinstance(h, Recomendacion)),

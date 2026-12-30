@@ -6,10 +6,11 @@ from utils.pdf_generator import plan_desde_hechos
 from .calculations import calcular_metabolismo, objetivo_calorico
 from .explicacion import ENFOQUES, explicar
 from .facts import (
-    AlertaSeguridad, AutorizacionMedica, EstrategiaNutricional, IndicacionMenu, RestriccionNutricional, RestriccionSalud,
-    Usuario,
+    AlertaSeguridad, AutorizacionMedica, EstrategiaNutricional, IndicacionMenu, Progresion, RestriccionNutricional,
+    RestriccionSalud, Usuario,
 )
 from .menu import armar_menu, texto_totales
+from .progresion import armar_progresion
 from .routine import rutina_desde_hechos
 from .rules import MotorFitnessNutricion
 
@@ -21,6 +22,7 @@ def armar_plan(perfil, salud=(), nutricion=(), autorizado=False, fecha='', motor
         explicacion: cadenas de reglas de cada conclusión
         estrategia:  enfoque calórico
         faltantes:   partes que el motor no pudo generar
+        progresion:  ciclo de varias semanas (ver engine/progresion.py), o None si no hay esquema
         menu:        menú de ejemplo de un día (ver engine/menu.py)
     """
     motor = motor or MotorFitnessNutricion()
@@ -62,4 +64,6 @@ def armar_plan(perfil, salud=(), nutricion=(), autorizado=False, fecha='', motor
         'estrategia': next((ENFOQUES[h['enfoque']] for h in hechos if isinstance(h, EstrategiaNutricional)), '—'),
         'faltantes': faltantes,
         'menu': menu,
+        'progresion': armar_progresion(plan['esquema'], next(h for h in hechos if isinstance(h, Progresion)))
+                      if plan['esquema'] else None,
     }
