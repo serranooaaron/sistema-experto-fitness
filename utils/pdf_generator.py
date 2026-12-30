@@ -126,7 +126,7 @@ def generar_pdf(plan):
         cuidados:     lista de textos por condiciones de salud (opcional)
         recomendaciones: lista de textos de descanso (opcional)
         progresion:   resultado de armar_progresion (opcional)
-        menu:         resultado de armar_menu con su resumen (opcional)
+        menu:         resultado de armar_menu, con el resumen de cada opción (opcional)
         traza:        lista de (regla, motivo)
         fecha:        texto con la fecha de generación
     """
@@ -183,17 +183,24 @@ def generar_pdf(plan):
         h.append(_p('Menú de ejemplo', e['seccion']))
         for texto in menu['derivacion']:
             h.append(_p(f"• {texto}", e['texto']))
-        if menu['comidas']:
+        if menu['opciones']:
+            h.append(_p(menu['enfoque'], e['texto']))
             h.append(_p(AVISO_MENU, e['nota']))
             for nota in menu['notas']:
                 h.append(_p(f"• {nota}", e['texto']))
-            for comida in menu['comidas']:
-                h.append(KeepTogether([
-                    _p(f"{comida['nombre']} — {numero_es_ar(comida['calorias'])} kcal", e['subseccion']),
-                    _tabla([['Alimento', 'Porción'], *comida['alimentos']], [ancho * 0.62, ancho * 0.38], e),
-                ]))
+        for opcion in menu['opciones']:
+            filas = [['Comida', 'Ingredientes', 'Aporta']]
+            for comida in opcion['comidas']:
+                filas.append([f"{comida['nombre']}: {comida['plato']}",
+                              '; '.join(f"{alimento}, {porcion}" for alimento, porcion in comida['alimentos'])
+                              + f". {comida['preparacion']}",
+                              f"{numero_es_ar(comida['calorias'])} kcal, {comida['proteinas']} g de proteínas"])
+            h.append(CondPageBreak(45 * mm))  # la tabla se puede partir entre comidas, pero el título no queda solo
+            h.append(_p(opcion['titulo'], e['subseccion']))
+            h.extend(_p(f"• {nota}", e['texto']) for nota in opcion['notas'])
+            h.append(_tabla(filas, [ancho * 0.27, ancho * 0.56, ancho * 0.17], e))
             h.append(Spacer(1, 1.5 * mm))
-            h.append(_p(menu['resumen'], e['nota']))
+            h.append(_p(opcion['resumen'], e['nota']))
 
     # Entrenamiento
     h.append(_p('Plan de entrenamiento', e['seccion']))

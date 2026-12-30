@@ -23,7 +23,7 @@ def armar_plan(perfil, salud=(), nutricion=(), autorizado=False, fecha='', motor
         estrategia:  enfoque calórico
         faltantes:   partes que el motor no pudo generar
         progresion:  ciclo de varias semanas (ver engine/progresion.py), o None si no hay esquema
-        menu:        menú de ejemplo de un día (ver engine/menu.py)
+        menu:        menú de ejemplo, con dos opciones de un día (ver engine/menu.py)
     """
     motor = motor or MotorFitnessNutricion()
     motor.reset()
@@ -53,8 +53,8 @@ def armar_plan(perfil, salud=(), nutricion=(), autorizado=False, fecha='', motor
     usuario = {**perfil, 'dias': perfil['dias_disponibles'], 'autorizado': autorizado}
     plan = plan_desde_hechos(usuario, hechos, metabolismo, rutina, fecha)
     menu = armar_menu(metabolismo, nutricion, [h for h in hechos if isinstance(h, IndicacionMenu)])
-    if menu['comidas']:
-        menu['resumen'] = texto_totales(menu, metabolismo)
+    for opcion in menu['opciones']:
+        opcion['resumen'] = texto_totales(opcion['totales'], metabolismo)
     faltantes = [nombre for nombre, parte in [('plan de entrenamiento', plan['esquema']),
                                               ('pauta nutricional', plan['pautas'])] if not parte]
     return {
