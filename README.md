@@ -20,7 +20,8 @@ Antes de armar el plan, un cuestionario de salud decide si corresponde generarlo
 4. Explicar cada decisión: de qué datos y reglas salió cada parte del plan, y qué tendría que cambiar para recibir otro esquema.
 5. Proponer un menú de ejemplo de un día, con porciones para esas calorías y macronutrientes.
 6. Comparar el plan con otro escenario, cambiando un dato.
-7. Exportar el plan completo a PDF.
+7. Responder preguntas escritas sobre el plan, con las mismas reglas y sin inteligencia artificial generativa.
+8. Exportar el plan completo a PDF.
 
 ## Requisitos y Versión
 * **Python:** 3.14 o 3.15, las dos versiones en las que el CI corre las pruebas. Las dependencias fijadas en `requirements.txt` (pandas 3.1, numpy 2.5) no instalan en versiones viejas. El parche de compatibilidad de experta, en `engine/__init__.py`, se aplica solo.
@@ -47,7 +48,7 @@ Antes de armar el plan, un cuestionario de salud decide si corresponde generarlo
    ```bash
    python -m unittest discover -s tests -v
    ```
-   Las pruebas usan solo la biblioteca estándar (`unittest`). Cubren los bloqueos de seguridad, cada esquema de entrenamiento, la rutina semanal, el PDF, las combinaciones de restricciones alimentarias y los cálculos metabólicos. Además recorren todas las combinaciones de la interfaz para comprobar que ningún perfil queda sin rutina o sin pauta nutricional, y que ninguna rutina incluye un ejercicio que su lesión excluye. Tardan alrededor de tres minutos.
+   Las pruebas usan solo la biblioteca estándar (`unittest`). Cubren los bloqueos de seguridad, cada esquema de entrenamiento, la rutina semanal, el PDF, las preguntas sobre el plan, las combinaciones de restricciones alimentarias y los cálculos metabólicos. Además recorren todas las combinaciones de la interfaz para comprobar que ningún perfil queda sin rutina o sin pauta nutricional, y que ninguna rutina incluye un ejercicio que su lesión excluye. Tardan alrededor de tres minutos.
 
 ## Publicación en Streamlit Community Cloud
 La app no usa base de datos, claves ni archivos propios, así que se publica directo desde el repositorio:
@@ -191,6 +192,17 @@ Con diabetes, enfermedad cardíaca u otra enfermedad crónica no se muestra un m
 Con el plan generado, la app permite cambiar un dato (días, objetivo, sueño, estrés, actividad o experiencia) y ver qué pasaría. `engine/plan.py` arma los dos planes con el mismo motor y `engine/comparacion.py` muestra solo lo que cambia: esquema, series por semana, calorías y macronutrientes, junto con las reglas que lo explican y las indicaciones que se suman o dejan de aplicarse. Si la seguridad impide el escenario, se explica por qué.
 
 El plan queda en pantalla mientras se usa el formulario, con un aviso si los datos ya no coinciden. La excepción son las respuestas de salud: si cambian, el plan se oculta hasta generarlo de nuevo, porque puede no ser seguro.
+
+## Preguntas sobre el plan
+Debajo del plan hay un chat para consultarlo: «¿Por qué me tocó este esquema?», «¿Con qué reemplazo la merluza?», «¿Qué pasa si entreno 3 días?». No usa un modelo generativo ni ningún servicio externo. `engine/consultas.py` reconoce el tema por las palabras de la pregunta y arma la respuesta con los datos del plan, las reglas que se dispararon y los catálogos de ejercicios y alimentos. La misma pregunta sobre el mismo plan da siempre la misma respuesta.
+
+* **Salud primero:** dolor de pecho, mareos, dolor al entrenar, alergias, enfermedades o señales de un trastorno alimentario se revisan antes que cualquier otro tema, y la respuesta deriva a un profesional.
+* **Reemplazo de alimentos:** propone hasta cuatro alimentos que admiten tus restricciones, con la porción que iguala la proteína, los carbohidratos o las grasas del original y calorías parecidas. En las verduras se usa el mismo peso.
+* **Reemplazo de ejercicios:** ofrece los del mismo patrón de movimiento, según tu nivel y sin los que excluye una lesión ni los que ya están ese día.
+* **Otros escenarios:** corre el motor con el dato cambiado, igual que la comparación, y respeta los bloqueos de seguridad.
+* **Lo que no sabe, lo dice:** si no reconoce la pregunta, muestra sobre qué puede contestar. Tampoco recomienda suplementos ni calcula cuánto peso se va a bajar, porque no tiene reglas para eso.
+
+Corrige errores de tipeo comunes. Las preguntas quedan solo en la sesión abierta y se borran al generar otro plan. Los grupos de alimentos equivalentes y los límites de cada reemplazo son criterio del proyecto.
 
 ## Plan en PDF
 Cuando el plan se genera, el botón **Descargar plan en PDF** baja un documento A4 con el perfil cargado, los cuidados por condiciones de salud, la pauta nutricional con calorías y macronutrientes, el menú de ejemplo, las recomendaciones de descanso, el esquema y la rutina de cada día con sus reemplazos, la progresión y una planilla para anotar los pesos de cada semana. Al final van el razonamiento paso a paso, qué tendría que cambiar para recibir otro esquema y la traza de reglas que se dispararon. Si comparaste con otro escenario, el botón **Descargar el plan con esta comparación** suma esa tabla al documento. Lo arma `utils/pdf_generator.py` con reportlab, a partir de los mismos datos que muestra la app. El mismo plan genera siempre el mismo archivo, y los números van con formato argentino (2.271 kcal, 70,5 kg). Si el motor bloquea el plan por seguridad, no se ofrece la descarga.
